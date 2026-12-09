@@ -162,6 +162,25 @@ const quoteFix = {
     },
 };
 
+// 从 Inkscape 等编辑器导出的内联 SVG 常带 <sodipodi:namedview>、inkscape:label="…" 这类带前缀的元数据。
+// HTML 解析器把前缀当成名字的一部分，不报错；snapdom 把克隆序列化成 SVG（XML）后前缀没有声明，
+// Firefox 整张图解码失败（Invalid encoded image data）。这些只是编辑器信息、不参与渲染，在克隆里删掉。
+const XML_OK = new Set(["http://www.w3.org/2000/svg", "http://www.w3.org/1999/xhtml", "http://www.w3.org/1998/Math/MathML"]);
+const unboundPrefixFix = {
+    name: "st-unbound-xml-prefix",
+    afterClone(context) {
+        const root = context.clone;
+        if (!root?.querySelectorAll) return;
+        for (const el of [...root.querySelectorAll("*")]) {
+            if (!root.contains(el)) continue; // 祖先已被删
+            if (el.localName.includes(":") && XML_OK.has(el.namespaceURI)) { el.remove(); continue; }
+            for (const a of [...el.attributes]) {
+                if (!a.namespaceURI && a.name.includes(":")) el.removeAttribute(a.name);
+            }
+        }
+    },
+};
+
 const ctx = () => SillyTavern.getContext();
 
 function settings() {
@@ -315,7 +334,7 @@ async function capture(block, k) {
     try {
         const obstacles = collectObstacles(block);
         const shot = await snapdom(block, {
-            scale: k, dpr: 1, embedFonts: true, exclude: CHROME, excludeMode: "remove", plugins: [quoteFix],
+            scale: k, dpr: 1, embedFonts: true, exclude: CHROME, excludeMode: "remove", plugins: [quoteFix, unboundPrefixFix],
         });
         const box = viewBox(shot.url);
         const view = box.length === 4 && box.every(Number.isFinite)
