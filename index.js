@@ -1,6 +1,8 @@
 // 单楼存图：截的是渲染完的 .mes_block，regex、卡脚本插的面板、酒馆助手 iframe、折叠块开合都按屏幕上的样子进图。
 import { snapdom } from "./lib/snapdom.mjs";
 import { collectObstacles, planSlices } from "./slices.js";
+import { chooseFragments, renderFragments } from "./fragments.js";
+import { mountReadingCamera } from "./reading.js";
 
 const MODULE = "messageSnapshot";
 const DEFAULTS = { format: "jpeg", scale: 2, quality: 90, background: "theme" };
@@ -11,6 +13,9 @@ const FORMATS = {
 };
 const SCALES = [1, 1.5, 2, 3];
 const PAD = 16;
+const WIDTH_KEY = "messageSnapshot.layoutWidth";
+const PHONE_WIDTH = 420;
+const PAGE_RATIO = 2.5; // 阅读长度随排版宽度变化，与清晰度无关
 
 // 楼层上的界面零件，不算内容。其余凡是屏幕上看得见的都截。
 const CHROME = [
@@ -40,6 +45,10 @@ const STRINGS = {
         saveAsImage: "Save as image",
         format: "Format",
         scale: "Scale",
+        layoutWidth: "Layout width",
+        phone: "Phone",
+        original: "Original",
+        reflow: "Text reflows. Panels may look different.",
         quality: "Quality",
         background: "Background",
         bgTheme: "Theme",
@@ -61,7 +70,10 @@ const STRINGS = {
         pieces: "{count} images",
         widthPx: "{width}px wide",
         total: "{size} total",
-        split: "Too long for one image: split between lines into {count} images",
+        split: "Numbered in reading order",
+        autoSplit: "Auto split",
+        zip: "Save ZIP",
+        unsafe: "No safe break found. Select fewer paragraphs or omit the oversized panel.",
         capLowered: "This browser cut off tall images; each image is now limited to {px}px",
         maybeCut: "The bottom of an image may be incomplete",
         noWallpaper: "No usable wallpaper found; using the theme background",
@@ -74,6 +86,10 @@ const STRINGS = {
         saveAsImage: "存为图片",
         format: "格式",
         scale: "清晰度",
+        layoutWidth: "排版宽度",
+        phone: "手机阅读",
+        original: "原宽",
+        reflow: "已按新宽度排版，复杂面板可能与原楼不同。",
         quality: "质量",
         background: "底色",
         bgTheme: "主题",
@@ -95,7 +111,10 @@ const STRINGS = {
         pieces: "共 {count} 张",
         widthPx: "宽 {width}px",
         total: "合计 {size}",
-        split: "一张放不下，已按行缝分成 {count} 张",
+        split: "按阅读顺序编号",
+        autoSplit: "自动分图",
+        zip: "打包下载",
+        unsafe: "找不到安全的分图位置，请减少选段或单独截取超长面板。",
         capLowered: "这个浏览器画不全太高的图，每张已限制在 {px}px 以内",
         maybeCut: "图片底部可能没画全",
         noWallpaper: "没找到能用的壁纸，已改用主题底色",
@@ -108,6 +127,10 @@ const STRINGS = {
         saveAsImage: "存為圖片",
         format: "格式",
         scale: "清晰度",
+        layoutWidth: "排版寬度",
+        phone: "手機閱讀",
+        original: "原寬",
+        reflow: "已按新寬度排版，複雜面板可能與原樓不同。",
         quality: "品質",
         background: "底色",
         bgTheme: "主題",
@@ -129,7 +152,10 @@ const STRINGS = {
         pieces: "共 {count} 張",
         widthPx: "寬 {width}px",
         total: "合計 {size}",
-        split: "一張放不下，已按行縫分成 {count} 張",
+        split: "依閱讀順序編號",
+        autoSplit: "自動分圖",
+        zip: "打包下載",
+        unsafe: "找不到安全的分圖位置，請減少選段或單獨擷取超長面板。",
         capLowered: "這個瀏覽器畫不全太高的圖，每張已限制在 {px}px 以內",
         maybeCut: "圖片底部可能沒畫全",
         noWallpaper: "找不到可用的桌布，已改用主題底色",
@@ -147,6 +173,7 @@ function pickStrings() {
     return /tw|hk|mo|hant/.test(locale) ? STRINGS["zh-tw"] : STRINGS["zh-cn"];
 }
 const LANG = pickStrings();
+const locale = LANG === STRINGS.en ? "en" : LANG === STRINGS["zh-tw"] ? "tw" : "cn";
 
 /** 取文字并填 {占位}。 */
 const tr = (key, vars = {}) => (LANG[key] ?? STRINGS.en[key]).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
@@ -211,9 +238,9 @@ function wantedDensity(wanted) {
 }
 
 /** 图上每个 CSS 像素实际占几个像素：想要的倍率，但不让宽度超限。 */
-function density(block, wanted) {
+function density(width, wanted) {
     const k = wantedDensity(wanted);
-    const limit = sideCap() / (block.offsetWidth + PAD * 2);
+    const limit = sideCap() / (width + PAD * 2);
     return k <= limit ? k : Math.floor(limit * 10) / 10;
 }
 
@@ -340,7 +367,12 @@ async function capture(block, k) {
         const view = box.length === 4 && box.every(Number.isFinite)
             ? { x: box[0], y: box[1], width: box[2], height: box[3] }
             : { x: 0, y: 0, width: block.offsetWidth, height: block.offsetHeight };
-        return { shot, view, obstacles, kept: new Map(), slicedFor: 0 };
+        // snapdom may extend the viewBox above the element to include overflow.
+        for (const span of obstacles) {
+            span.top -= view.y;
+            span.bottom -= view.y;
+        }
+        return { shot, view, obstacles, kept: new Map(), slicedFor: "" };
     } finally {
         restore();
     }
@@ -415,10 +447,18 @@ async function encode(canvas, format, quality) {
     return { blob: again, format: fallback, note: tr("noEncoder", { format: f.label, fallback: FORMATS[fallback].label }) };
 }
 
-function fileName(mes, ext, part = "") {
+function fileName(mes, ext) {
     const id = mes.getAttribute("mesid");
     const name = ctx().chat?.[id]?.name || ctx().name2 || "message";
-    return `${name} #${id}${part}.${ext}`.replace(/[\\/:*?"<>|]/g, "_");
+    return `${name} #${id}.${ext}`.replace(/[\\/:*?"<>|]/g, "_");
+}
+
+function download(blob, name) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 
 /** JPEG 没有透明通道，选了透明也只能用主题底色；设置里仍记着透明，切回 PNG / WebP 时恢复。 */
@@ -439,10 +479,18 @@ function dialogHtml(s) {
     <label>${tr("scale")}<select class="text_pole" data-k="scale">${optionList(SCALES.map((n) => [n, `${n}×`]), s.scale)}</select></label>
     <label class="mss-quality">${tr("quality")}<input type="range" min="50" max="100" step="5" data-k="quality" value="${s.quality}"><span>${s.quality}</span></label>
     <label>${tr("background")}<select class="text_pole" data-k="background">${optionList(backgrounds, s.background)}</select></label>
+    <label><input type="checkbox" class="mss-auto-split" checked>${tr("autoSplit")}</label>
+  </div>
+  <div class="mss-width">
+    <label for="mss-width-slider">${tr("layoutWidth")} <output for="mss-width-slider"></output></label>
+    <input type="range" id="mss-width-slider" step="1">
+    <button type="button" data-width="phone">${tr("phone")}</button>
+    <button type="button" data-width="original">${tr("original")}</button>
   </div>
   <div class="mss-info"><span class="mss-size">${tr("generating")}</span><span class="mss-note"></span></div>
   <div class="mss-preview"></div>
   <div class="mss-actions">
+    <button type="button" class="menu_button mss-zip" hidden><i class="fa-solid fa-file-zipper"></i>${tr("zip")}</button>
     <div class="menu_button mss-save"><i class="fa-solid fa-download"></i>${tr("save")}</div>
     <div class="menu_button mss-copy"><i class="fa-solid fa-copy"></i>${tr("copy")}</div>
     <div class="menu_button mss-share" hidden><i class="fa-solid fa-share-nodes"></i>${tr("share")}</div>
@@ -451,9 +499,11 @@ function dialogHtml(s) {
 </div>`;
 }
 
-async function openSnapshot(mes) {
+async function openSnapshot(mes, previous = null, inline = null) {
     const block = mes.querySelector(".mes_block");
     if (!block || document.querySelector(".mss-overlay")) return;
+    const choice = inline?.choice ?? await chooseFragments(block, CHROME, locale, previous, reading);
+    if (!choice || !block.isConnected) return;
 
     const overlay = document.createElement("div");
     overlay.className = "mss-overlay";
@@ -461,8 +511,50 @@ async function openSnapshot(mes) {
     document.body.append(overlay);
     const $ = (sel) => overlay.querySelector(sel);
     const preview = $(".mss-preview");
+    const autoSplit = $(".mss-auto-split");
+    autoSplit.checked = previous?.autoSplit ?? true;
+    autoSplit.onchange = () => queueRender(0);
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "menu_button mss-back";
+    back.textContent = choice.back;
+    $(".mss-actions").prepend(back);
 
-    const captures = new Map(); // 倍率 → 克隆；换格式、质量、底色不用重新克隆
+    const captures = new Map(); // 仅缓存当前宽度的克隆，避免拖动滑杆时积累画布
+    const slider = $("#mss-width-slider");
+    const widthBar = $(".mss-width");
+    const phone = $('[data-width="phone"]');
+    const original = $('[data-width="original"]');
+    widthBar.hidden = !choice.rows.length;
+    const natural = block.offsetWidth + PAD * 2;
+    slider.min = Math.min(320, natural);
+    slider.max = Math.max(720, natural);
+    let layout = 0; // 0 跟随楼层，其他值为包含外边距的 CSS 宽度
+    let cachedWidth;
+    try {
+        const saved = Number(localStorage.getItem(WIDTH_KEY));
+        if (!widthBar.hidden && Number.isInteger(saved) && saved >= 320 && saved <= Number(slider.max)) layout = saved;
+    } catch { /* 存储不可用时仅在当前窗口生效 */ }
+    function showWidth() {
+        slider.value = layout || natural;
+        $(".mss-width output").value = slider.value + " px";
+        phone.setAttribute("aria-pressed", String(layout === PHONE_WIDTH));
+        original.setAttribute("aria-pressed", String(!layout));
+    }
+    function setWidth(value) {
+        if (layout === value) return;
+        layout = value;
+        showWidth();
+        try {
+            if (layout) localStorage.setItem(WIDTH_KEY, String(layout));
+            else localStorage.removeItem(WIDTH_KEY);
+        } catch { /* 保留本次选择 */ }
+        queueRender(180);
+    }
+    showWidth();
+    slider.oninput = () => setWidth(slider.valueAsNumber === natural ? 0 : slider.valueAsNumber);
+    phone.onclick = () => setWidth(PHONE_WIDTH);
+    original.onclick = () => setWidth(0);
     let results = []; // 每张一项：{ blob, format, file, url, width, height, canvas }
     let busy = false;
     let pending = false;
@@ -483,16 +575,39 @@ async function openSnapshot(mes) {
 
     /** 按当前设置出全部分张。发现浏览器没画全就降单张上限重来，最多降到 MIN_SIDE。 */
     async function produce(s, notes) {
+        const width = layout ? layout - PAD * 2 : block.offsetWidth;
+        const reflow = width !== block.offsetWidth;
+        if (cachedWidth !== width) {
+            captures.clear();
+            cachedWidth = width;
+        }
+        if (!choice.parts && reflow) notes.reflow = tr("reflow");
+        const readingHeight = autoSplit.checked ? Math.floor((width + PAD * 2) * PAGE_RATIO) - PAD * 2 : Infinity;
+        let maxScale = Infinity;
         for (;;) {
-            const k = density(block, Number(s.scale));
-            if (!captures.has(k)) captures.set(k, await capture(block, k));
+            if (!overlay.isConnected || pending || renderTimer) return null;
+            const k = Math.min(maxScale, density(width, Number(s.scale)));
+            if (!captures.has(k)) {
+                const cap = choice.parts || reflow
+                    ? await renderFragments(block, choice, k, capture, snapdom, width)
+                    : await capture(block, k);
+                captures.set(k, cap);
+            }
             const cap = captures.get(k);
-            const slices = planSlices(cap.view.height, sliceHeight(cap.view.width, k), cap.obstacles);
-            if (cap.slicedFor !== slices.length) { cap.kept.clear(); cap.slicedFor = slices.length; }
+            const slices = planSlices(cap.view.height, sliceHeight(cap.view.width, k), cap.obstacles, readingHeight);
+            if (!slices) {
+                if (k <= 0.5) throw new Error(tr("unsafe"));
+                maxScale = Math.max(0.5, Math.floor(k * 7.5) / 10);
+                continue;
+            }
+            const boundaries = slices.map(slice => slice.bottom).join(",");
+            if (cap.slicedFor !== boundaries) { cap.kept.clear(); cap.slicedFor = boundaries; }
             const keep = cap.view.width * cap.view.height * k * k <= KEEP_PIXELS;
             const made = [];
             let retry = false;
             for (let i = 0; i < slices.length; i++) {
+                if (!overlay.isConnected || pending || renderTimer) return null;
+                if (slices.length > 1) $(".mss-size").textContent = tr("generating") + " " + (i + 1) + "/" + slices.length;
                 const raw = await sliceCanvas(cap, slices, i);
                 if (!cap.kept.has(i) && looksTruncated(raw, slices[i], cap.obstacles, k)) {
                     if (raw.height > MIN_SIDE) {
@@ -510,10 +625,11 @@ async function openSnapshot(mes) {
                 if (composed.note) notes.wallpaper = composed.note;
                 const encoded = await encode(composed.canvas, s.format, s.quality);
                 if (encoded.note) notes.encoder = encoded.note;
-                const part = slices.length > 1 ? `-${i + 1}` : "";
-                const file = new File([encoded.blob], fileName(mes, FORMATS[encoded.format].ext, part), { type: encoded.blob.type });
+                const ext = FORMATS[encoded.format].ext;
+                const name = slices.length > 1 ? `${i + 1}.${ext}` : fileName(mes, ext);
+                const file = new File([encoded.blob], name, { type: encoded.blob.type });
                 made.push({
-                    blob: encoded.blob, format: encoded.format, file, url: URL.createObjectURL(encoded.blob),
+                    blob: encoded.blob, format: encoded.format, file,
                     width: composed.canvas.width, height: composed.canvas.height,
                     // 只有一张时留着画布，复制要用它转 PNG；多张时不留，省内存。
                     canvas: slices.length === 1 ? composed.canvas : null,
@@ -522,7 +638,6 @@ async function openSnapshot(mes) {
                 if (!keep) raw.width = 0;
             }
             if (!retry) return { made, k, slices };
-            release(made);
             cap.kept.clear();
         }
     }
@@ -534,13 +649,15 @@ async function openSnapshot(mes) {
         try {
             const s = settings();
             const notes = {};
-            const { made, k, slices } = await produce(s, notes);
+            const output = await produce(s, notes);
+            if (!output || !overlay.isConnected || pending || renderTimer) return;
+            const { made, k, slices } = output;
             release(results);
             results = made;
             preview.replaceChildren(...made.map((r) => {
                 const img = document.createElement("img");
-                img.alt = "";
-                img.src = r.url;
+                img.alt = img.title = r.file.name;
+                img.src = r.url = URL.createObjectURL(r.blob);
                 img.style.width = `${r.width / k}px`;
                 return img;
             }));
@@ -553,25 +670,32 @@ async function openSnapshot(mes) {
             if (k < wantedDensity(Number(s.scale))) {
                 list.push(tr("scaleClamped", { scale: Math.round(k / (window.devicePixelRatio || 1) * 10) / 10 }));
             }
-            if (slices.length > 1) list.push(tr("split", { count: slices.length }));
+            if (slices.length > 1) list.push(tr("split") + " · " + made[0].file.name + " – " + made.at(-1).file.name);
             list.push(...Object.values(notes));
             $(".mss-note").textContent = list.join(tr("noteSeparator"));
             // 剪贴板一次只收一张图：分了张就不提供复制。
             $(".mss-copy").hidden = made.length > 1;
+            $(".mss-zip").hidden = made.length < 2;
             $(".mss-copy").title = canCopy(made[0].blob.type) ? tr("copyAs", { format: label }) : tr("copyAsPng", { format: label });
             $(".mss-share").hidden = !navigator.canShare?.({ files: made.map((r) => r.file) });
         } catch (err) {
             console.error("[message-snapshot]", err);
+            release(results);
+            results = [];
+            preview.replaceChildren();
             $(".mss-size").textContent = tr("failed");
             $(".mss-note").textContent = String(err?.message || err);
         } finally {
             busy = false;
-            overlay.classList.remove("mss-busy");
+            if (!renderTimer) overlay.classList.remove("mss-busy");
             if (pending) { pending = false; render(); }
         }
     }
 
-    function close() {
+    function close(reselect = false) {
+        clearTimeout(renderTimer);
+        pending = false;
+        if (inline && !reselect && results.length) inline.clear();
         release(results);
         results = [];
         captures.clear();
@@ -581,28 +705,51 @@ async function openSnapshot(mes) {
     const onKey = (e) => { if (e.key === "Escape") close(); };
     document.addEventListener("keydown", onKey);
 
-    let qualityTimer = 0;
+    let renderTimer = 0;
+    function queueRender(delay) {
+        clearTimeout(renderTimer);
+        pending = false;
+        overlay.classList.add("mss-busy");
+        $(".mss-size").textContent = tr("generating");
+        renderTimer = setTimeout(() => { renderTimer = 0; render(); }, delay);
+    }
     overlay.addEventListener("input", (e) => {
         const k = e.target.dataset?.k;
         if (!k) return;
         const value = k === "scale" || k === "quality" ? Number(e.target.value) : e.target.value;
         saveSettings({ [k]: value });
         syncControls();
-        clearTimeout(qualityTimer);
-        qualityTimer = setTimeout(render, k === "quality" ? 200 : 0);
+        queueRender(k === "quality" ? 200 : 0);
     });
 
     overlay.addEventListener("click", async (e) => {
         if (e.target === overlay || e.target.closest(".mss-close")) return close();
-        if (!results.length || busy) return;
-        if (e.target.closest(".mss-save")) {
+        if (e.target.closest(".mss-back") && !busy) {
+            close(true);
+            if (inline) return;
+            return openSnapshot(mes, { ...choice, autoSplit: autoSplit.checked });
+        }
+        if (!results.length || busy || renderTimer) return;
+        if (e.target.closest(".mss-zip")) {
+            const batch = results;
+            const button = $(".mss-zip");
+            button.disabled = true;
+            try {
+                if (!window.JSZip) await import("../../../../lib/jszip.min.js");
+                const zip = new window.JSZip();
+                for (const r of batch) zip.file(r.file.name, r.blob);
+                const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
+                download(blob, fileName(mes, "zip"));
+            } catch (err) {
+                toastr.error(String(err?.message || err));
+            } finally {
+                button.disabled = false;
+            }
+        } else if (e.target.closest(".mss-save")) {
             // 多张逐个下载；浏览器第一次可能问一句是否允许下载多个文件。
             for (const [i, r] of results.entries()) {
                 if (i) await new Promise((ok) => setTimeout(ok, 400));
-                const a = document.createElement("a");
-                a.href = r.url;
-                a.download = r.file.name;
-                a.click();
+                download(r.blob, r.file.name);
             }
         } else if (e.target.closest(".mss-copy")) {
             try {
@@ -636,6 +783,7 @@ function addButtons() {
 }
 
 addButtons();
+const reading = mountReadingCamera({ openSnapshot, chrome: CHROME, locale });
 document.addEventListener("click", (e) => {
     const button = e.target.closest?.(".mes_snapshot");
     if (button) openSnapshot(button.closest(".mes"));
