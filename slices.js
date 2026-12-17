@@ -4,15 +4,21 @@
 /** 不能从中间切开的整块内容。 */
 const SOLID = "img, svg, canvas, video, picture, hr, input, textarea, select, button, object, embed";
 
+/** 字形的墨迹只占行框中间一段；后备切法上下各让出这么多。 */
+export const TEXT_INSET = 0.15;
+
 /**
  * 收集 root 里所有「切不得」的纵向区间。
  * @param {Element} root 楼层
+ * @param {number} [inset] 文字行框上下各让出的比例。0 ＝ 整个行框，切口一定碰不到字；
+ *   TEXT_INSET ＝ 只算墨迹那一段：中文字体的行框常比行距还高，相邻行互相贴着、重叠，
+ *   不让的话整段并成一块、找不到缝。调用方先按 0 切，切不开再用让出的这份。
  * @returns {{top:number,bottom:number}[]} 合并、排好序的区间
  */
-export function collectObstacles(root) {
+export function collectObstacles(root, inset = 0) {
     const origin = root.getBoundingClientRect();
     const spans = [];
-    gather(root, origin.left, origin.top, 1, spans);
+    gather(root, origin.left, origin.top, 1, spans, inset);
     const height = origin.height;
     const clipped = spans
         .map((s) => ({ top: Math.max(0, s.top), bottom: Math.min(height, s.bottom) }))
@@ -28,13 +34,14 @@ export function collectObstacles(root) {
 }
 
 /** dx/dy：这份文档的视口原点在楼层坐标里的位置（iframe 里的坐标要先换算出来）；zoom：iframe 被缩放的倍数。 */
-function gather(root, dx, dy, zoom, out) {
+function gather(root, dx, dy, zoom, out, inset) {
     const doc = root.ownerDocument;
     const view = doc.defaultView;
     if (!view) return;
-    const push = (rect) => {
+    const push = (rect, cut = 0) => {
         if (!rect.width || !rect.height) return;
-        out.push({ top: rect.top * zoom - dy, bottom: rect.bottom * zoom - dy });
+        const pad = rect.height * cut;
+        out.push({ top: (rect.top + pad) * zoom - dy, bottom: (rect.bottom - pad) * zoom - dy });
     };
 
     const walker = doc.createTreeWalker(root, 4 /* SHOW_TEXT */);
@@ -44,7 +51,7 @@ function gather(root, dx, dy, zoom, out) {
         const style = node.parentElement && view.getComputedStyle(node.parentElement);
         if (!style || style.visibility === "hidden") continue;
         range.selectNodeContents(node);
-        for (const rect of range.getClientRects()) push(rect);
+        for (const rect of range.getClientRects()) push(rect, inset);
     }
 
     for (const el of root.querySelectorAll(SOLID)) push(el.getBoundingClientRect());
@@ -58,7 +65,7 @@ function gather(root, dx, dy, zoom, out) {
         const k = frame.offsetWidth ? rect.width / frame.offsetWidth : 1;
         const left = rect.left + frame.clientLeft * k;
         const top = rect.top + frame.clientTop * k;
-        gather(inner.body, dx - left * zoom, dy - top * zoom, zoom * k, out);
+        gather(inner.body, dx - left * zoom, dy - top * zoom, zoom * k, out, inset);
     }
 }
 

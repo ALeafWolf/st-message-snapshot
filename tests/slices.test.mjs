@@ -40,3 +40,15 @@ test("an indivisible panel may exceed the target but never the hard limit", () =
     const narrowGap = [{ top: 0, bottom: 590.75 }, { top: 591, bottom: 1200 }];
     assert.equal(planSlices(1200, 800, narrowGap, 600), null);
 });
+
+test("tight lines only split with the inset fallback", () => {
+    // 22px line boxes every 20px: full boxes overlap and merge into one block.
+    const merged = [{ top: 0, bottom: 2002 }];
+    assert.equal(planSlices(2002, 1000, merged, 600), null);
+    const inset = Array.from({ length: 100 }, (_, i) => ({ top: i * 20 + 3.3, bottom: i * 20 + 18.7 }));
+    const pages = planSlices(2002, 1000, inset, 600);
+    assert.ok(pages.length > 1);
+    for (const { bottom } of pages.slice(0, -1)) {
+        assert.ok(!inset.some(line => line.top <= bottom && bottom <= line.bottom));
+    }
+});

@@ -15,6 +15,8 @@ const labels = {
         empty: "没有可单选的内容，可直接截整楼。",
         stale: "楼层内容已变化，请重新选择。",
         reading: "边读边选（最新回复）",
+        pick: "选段",
+        pickFirst: "点相机时先选段",
     },
     tw: {
         title: "選擇截圖內容",
@@ -31,6 +33,8 @@ const labels = {
         empty: "沒有可單選的內容，可直接截整樓。",
         stale: "樓層內容已變更，請重新選擇。",
         reading: "邊讀邊選（最新回覆）",
+        pick: "選段",
+        pickFirst: "點相機時先選段",
     },
     en: {
         title: "Choose excerpts",
@@ -47,6 +51,8 @@ const labels = {
         empty: "No excerpts available. Use Full message.",
         stale: "Message changed. Please reselect.",
         reading: "Select in chat (latest reply)",
+        pick: "Excerpts",
+        pickFirst: "Open this first from the camera",
     },
 };
 
@@ -146,7 +152,16 @@ function merge(ranges) {
     return out;
 }
 
-export function chooseFragments(block, chrome, locale, previous, reading) {
+// The whole message without opening the picker. Rows are still read, because a width
+// change reflows them; the preview's back button then opens the picker as "Excerpts".
+export function wholeChoice(block, chrome, locale) {
+    const words = labels[locale];
+    const rows = readRows(block, chrome, words);
+    for (const row of rows) row.picks = [];
+    return { rows, parts:false, scroll:0, back:words.pick, stale:words.stale };
+}
+
+export function chooseFragments(block, chrome, locale, previous, reading, first) {
     const words = labels[locale];
     const { title, hint, add, clear, full, generate, count, back, close } = words;
     const rows = readRows(block, chrome, words);
@@ -180,6 +195,16 @@ export function chooseFragments(block, chrome, locale, previous, reading) {
         toggle.checked = reading.enabled;
         toggle.onchange = () => reading.toggle(toggle.checked);
         label.append(toggle, words.reading);
+        find(".mss-pick-tools").append(label);
+    }
+    if (first) {
+        // Global: lets people who mostly share excerpts skip the full-message preview.
+        const label = document.createElement("label");
+        const toggle = document.createElement("input");
+        toggle.type = "checkbox";
+        toggle.checked = first.checked;
+        toggle.onchange = () => first.set(toggle.checked);
+        label.append(toggle, words.pickFirst);
         find(".mss-pick-tools").append(label);
     }
     const action = name => find('[data-act="'+name+'"]');

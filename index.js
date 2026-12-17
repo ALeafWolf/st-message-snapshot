@@ -1,11 +1,12 @@
 // 单楼存图：截的是渲染完的 .mes_block，regex、卡脚本插的面板、酒馆助手 iframe、折叠块开合都按屏幕上的样子进图。
 import { snapdom } from "./lib/snapdom.mjs";
-import { collectObstacles, planSlices } from "./slices.js";
-import { chooseFragments, renderFragments } from "./fragments.js";
+import { collectObstacles, planSlices, TEXT_INSET } from "./slices.js";
+import { chooseFragments, renderFragments, wholeChoice } from "./fragments.js";
 import { mountReadingCamera } from "./reading.js";
 
 const MODULE = "messageSnapshot";
-const DEFAULTS = { format: "jpeg", scale: 2, quality: 90, background: "theme" };
+// pickFirst：点相机先开选段窗口；默认关，直接出整楼预览，要选段从预览里点「选段」。
+const DEFAULTS = { format: "jpeg", scale: 2, quality: 90, background: "theme", pickFirst: false };
 const FORMATS = {
     jpeg: { label: "JPEG", mime: "image/jpeg", ext: "jpg", lossy: true, alpha: false },
     webp: { label: "WebP", mime: "image/webp", ext: "webp", lossy: true, alpha: true },
@@ -364,7 +365,9 @@ async function capture(block, k) {
     await document.fonts?.ready;
     const restore = hideChrome(block);
     try {
+        // 两份行位置：整行框（首选，切口碰不到字）和上下各让 15% 的（后备，紧行距的中文长段也找得到缝）。
         const obstacles = collectObstacles(block);
+        const loose = collectObstacles(block, TEXT_INSET);
         const shot = await snapdom(block, {
             scale: k, dpr: 1, embedFonts: true, exclude: CHROME, excludeMode: "remove", plugins: PLUGINS,
         });
@@ -373,11 +376,11 @@ async function capture(block, k) {
             ? { x: box[0], y: box[1], width: box[2], height: box[3] }
             : { x: 0, y: 0, width: block.offsetWidth, height: block.offsetHeight };
         // snapdom may extend the viewBox above the element to include overflow.
-        for (const span of obstacles) {
+        for (const span of [...obstacles, ...loose]) {
             span.top -= view.y;
             span.bottom -= view.y;
         }
-        return { shot, view, obstacles, kept: new Map(), slicedFor: "" };
+        return { shot, view, obstacles, loose, kept: new Map(), slicedFor: "" };
     } finally {
         restore();
     }
@@ -506,10 +509,17 @@ function dialogHtml(s) {
 </div>`;
 }
 
-async function openSnapshot(mes, previous = null, inline = null) {
+/**
+ * @param previous 从预览回到选段时带回上次的选择
+ * @param inline 边读边选：已勾好的段落，跳过选段窗口
+ * @param pick 先开选段窗口；不传就按设置 pickFirst
+ */
+async function openSnapshot(mes, previous = null, inline = null, pick = settings().pickFirst) {
     const block = mes.querySelector(".mes_block");
     if (!block || document.querySelector(".mss-overlay")) return;
-    const choice = inline?.choice ?? await chooseFragments(block, CHROME, locale, previous, reading);
+    const first = { checked: settings().pickFirst, set: (value) => saveSettings({ pickFirst: value }) };
+    const choice = inline?.choice
+        ?? (pick ? await chooseFragments(block, CHROME, locale, previous, reading, first) : wholeChoice(block, CHROME, locale));
     if (!choice || !block.isConnected) return;
 
     const overlay = document.createElement("div");
@@ -602,7 +612,10 @@ async function openSnapshot(mes, previous = null, inline = null) {
                 captures.set(k, cap);
             }
             const cap = captures.get(k);
-            const slices = planSlices(cap.view.height, sliceHeight(cap.view.width, k), cap.obstacles, readingHeight);
+            const maxHeight = sliceHeight(cap.view.width, k);
+            // 整行框切不开（长段落行框互相贴着）先改用让出 15% 的行位置，再不行才降倍率。
+            const slices = planSlices(cap.view.height, maxHeight, cap.obstacles, readingHeight)
+                ?? planSlices(cap.view.height, maxHeight, cap.loose, readingHeight);
             if (!slices) {
                 if (k <= 0.5) throw new Error(tr("unsafe"));
                 maxScale = Math.max(0.5, Math.floor(k * 7.5) / 10);
@@ -734,7 +747,7 @@ async function openSnapshot(mes, previous = null, inline = null) {
         if (e.target.closest(".mss-back") && !busy) {
             close(true);
             if (inline) return;
-            return openSnapshot(mes, { ...choice, autoSplit: autoSplit.checked });
+            return openSnapshot(mes, { ...choice, autoSplit: autoSplit.checked }, null, true);
         }
         if (!results.length || busy || renderTimer) return;
         if (e.target.closest(".mss-zip")) {

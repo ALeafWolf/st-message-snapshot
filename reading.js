@@ -122,7 +122,8 @@ export function mountReadingCamera({ openSnapshot, chrome, locale }) {
         event.stopPropagation();
         if (!mes?.isConnected || !body?.isConnected || document.querySelector(".mss-overlay")) return;
         const picks = selected();
-        if (!picks.length) return openSnapshot(mes);
+        // Nothing checked yet: this camera is for excerpts, so open the picker either way.
+        if (!picks.length) return openSnapshot(mes, null, null, true);
         // Re-read before exporting, including styles and order. Never reuse stale text.
         const rows = readingRows(body, chrome, locale)
             .filter(line => picks.some(mark => sameRow(mark, line))).map(line => line.row);

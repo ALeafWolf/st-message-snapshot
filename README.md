@@ -22,9 +22,11 @@ and reload the page. To update later, use the update button in the extension man
 
 ### Use
 
-Open a message's **…** menu and click the **camera**. Select paragraphs in any order, or highlight a few words and click **Add selection**. Click **Generate** to preview excerpts in reading order. **Reselect** takes you back to your choices. Use **Full message** to include the entire message.
+Open a message's **…** menu and click the **camera**. A preview of the whole message opens.
 
-To mark paragraphs as you read, enable **Select in chat (latest reply)** in the picker, then close it. Use the camera by the input box to preview the checked paragraphs and the eraser to clear them. If the Auto Rewrite toolbar is present, both buttons appear there instead. Closing a successful preview clears the checks. **Reselect** keeps them. The toggle and layout width are saved in this browser.
+To capture only part of it, click **Excerpts** in the preview. Select paragraphs in any order, or highlight a few words and click **Add selection**. Click **Generate** to preview excerpts in reading order. **Reselect** takes you back to your choices. Use **Full message** to include the entire message. If you mostly share excerpts, tick **Open this first from the camera** in the picker so the camera opens it directly.
+
+To mark paragraphs as you read, enable **Select in chat (latest reply)** in the picker, then close it. Use the camera by the input box to preview the checked paragraphs and the eraser to clear them. If the Auto Rewrite toolbar is present, both buttons appear there instead. Closing a successful preview clears the checks. **Reselect** keeps them. The toggle and the excerpt layout width are saved in this browser; a full message always starts at its original width.
 
 | Option | Choices | Default |
 | --- | --- | --- |
@@ -71,9 +73,11 @@ https://github.com/ALeafWolf/st-message-snapshot
 
 ### 使用
 
-点开某一楼的 **…** 菜单，点 **相机**。可以勾选不连续的段落，也可以划选几句话后点 **加入选区**。点 **生成图片** 按正文顺序预览，点 **重新选段** 返回调整。想截全部内容时直接点 **整楼截图**。
+点开某一楼的 **…** 菜单，点 **相机**，弹出整楼的预览。
 
-想边看边选，可以在选段窗口打开 **边读边选（最新回复）**，然后关闭窗口。阅读最新回复时直接勾选段落，点输入框旁的相机预览，点橡皮擦清空勾选。如果有「重写正文」工具栏，这两个按钮会放在该行末尾。预览生成后关闭会清空勾选，点 **重新选段** 会保留勾选。开关和排版宽度会保存在当前浏览器。
+只想截一部分时，在预览里点 **选段**。可以勾选不连续的段落，也可以划选几句话后点 **加入选区**。点 **生成图片** 按正文顺序预览，点 **重新选段** 返回调整。想截全部内容时直接点 **整楼截图**。常截片段的话，在选段窗口勾上 **点相机时先选段**，以后点相机直接进选段。
+
+想边看边选，可以在选段窗口打开 **边读边选（最新回复）**，然后关闭窗口。阅读最新回复时直接勾选段落，点输入框旁的相机预览，点橡皮擦清空勾选。如果有「重写正文」工具栏，这两个按钮会放在该行末尾。预览生成后关闭会清空勾选，点 **重新选段** 会保留勾选。开关和选段的排版宽度会保存在当前浏览器；整楼截图总从原宽开始。
 
 | 选项 | 取值 | 默认 |
 | --- | --- | --- |
