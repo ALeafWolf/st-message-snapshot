@@ -25,7 +25,7 @@ const CHROME = [
 
 // 单张画布上限：iOS / Safari 约 1677 万像素（超了 toBlob 静默给空图），桌面浏览器单边 32767。
 // 安卓 WebView 的上限随机型变、查不到，先按下面的数试，画出来发现底部是空的就对半降（见 sideCap）。
-// 一张放不下的长楼按行缝切成几张，不降清晰度。
+// 一张放不下的长楼按行缝切成几张；找不到安全切点（比上限还高的整块）时才降清晰度。
 const SAFARI = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent)
     || /iP(hone|ad|od)/.test(navigator.userAgent)
     || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -208,6 +208,11 @@ const unboundPrefixFix = {
     },
 };
 
+const PLUGINS = [quoteFix, unboundPrefixFix];
+
+/** 选段重排时单独截一个媒体元素（图片、SVG、表格、iframe），补丁和整楼截取一样。 */
+const snapMedia = (el, k) => snapdom(el, { scale: k, dpr: 1, embedFonts: true, plugins: PLUGINS });
+
 const ctx = () => SillyTavern.getContext();
 
 function settings() {
@@ -361,7 +366,7 @@ async function capture(block, k) {
     try {
         const obstacles = collectObstacles(block);
         const shot = await snapdom(block, {
-            scale: k, dpr: 1, embedFonts: true, exclude: CHROME, excludeMode: "remove", plugins: [quoteFix, unboundPrefixFix],
+            scale: k, dpr: 1, embedFonts: true, exclude: CHROME, excludeMode: "remove", plugins: PLUGINS,
         });
         const box = viewBox(shot.url);
         const view = box.length === 4 && box.every(Number.isFinite)
@@ -447,10 +452,12 @@ async function encode(canvas, format, quality) {
     return { blob: again, format: fallback, note: tr("noEncoder", { format: f.label, fallback: FORMATS[fallback].label }) };
 }
 
-function fileName(mes, ext) {
+/** 「角色名 #楼号.jpg」；分张时加补零的序号（-01、-02…），按文件名排序就是阅读顺序，散落在下载目录里也认得出是哪一楼。 */
+function fileName(mes, ext, part = 0, count = 1) {
     const id = mes.getAttribute("mesid");
     const name = ctx().chat?.[id]?.name || ctx().name2 || "message";
-    return `${name} #${id}.${ext}`.replace(/[\\/:*?"<>|]/g, "_");
+    const suffix = count > 1 ? `-${String(part).padStart(Math.max(2, String(count).length), "0")}` : "";
+    return `${name} #${id}${suffix}.${ext}`.replace(/[\\/:*?"<>|]/g, "_");
 }
 
 function download(blob, name) {
@@ -533,7 +540,8 @@ async function openSnapshot(mes, previous = null, inline = null) {
     let cachedWidth;
     try {
         const saved = Number(localStorage.getItem(WIDTH_KEY));
-        if (!widthBar.hidden && Number.isInteger(saved) && saved >= 320 && saved <= Number(slider.max)) layout = saved;
+        // 整楼截图总从原宽开始（所见即所得）；记住的宽度只给选段用，免得点过一次「手机阅读」后整楼都被悄悄重排。
+        if (choice.parts && !widthBar.hidden && Number.isInteger(saved) && saved >= 320 && saved <= Number(slider.max)) layout = saved;
     } catch { /* 存储不可用时仅在当前窗口生效 */ }
     function showWidth() {
         slider.value = layout || natural;
@@ -589,7 +597,7 @@ async function openSnapshot(mes, previous = null, inline = null) {
             const k = Math.min(maxScale, density(width, Number(s.scale)));
             if (!captures.has(k)) {
                 const cap = choice.parts || reflow
-                    ? await renderFragments(block, choice, k, capture, snapdom, width)
+                    ? await renderFragments(block, choice, k, capture, snapMedia, width)
                     : await capture(block, k);
                 captures.set(k, cap);
             }
@@ -626,8 +634,7 @@ async function openSnapshot(mes, previous = null, inline = null) {
                 const encoded = await encode(composed.canvas, s.format, s.quality);
                 if (encoded.note) notes.encoder = encoded.note;
                 const ext = FORMATS[encoded.format].ext;
-                const name = slices.length > 1 ? `${i + 1}.${ext}` : fileName(mes, ext);
-                const file = new File([encoded.blob], name, { type: encoded.blob.type });
+                const file = new File([encoded.blob], fileName(mes, ext, i + 1, slices.length), { type: encoded.blob.type });
                 made.push({
                     blob: encoded.blob, format: encoded.format, file,
                     width: composed.canvas.width, height: composed.canvas.height,
@@ -670,7 +677,7 @@ async function openSnapshot(mes, previous = null, inline = null) {
             if (k < wantedDensity(Number(s.scale))) {
                 list.push(tr("scaleClamped", { scale: Math.round(k / (window.devicePixelRatio || 1) * 10) / 10 }));
             }
-            if (slices.length > 1) list.push(tr("split") + " · " + made[0].file.name + " – " + made.at(-1).file.name);
+            if (slices.length > 1) list.push(tr("split"));
             list.push(...Object.values(notes));
             $(".mss-note").textContent = list.join(tr("noteSeparator"));
             // 剪贴板一次只收一张图：分了张就不提供复制。

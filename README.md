@@ -45,7 +45,7 @@ For a long message, JPEG at 2× is usually around 1 MB; WebP is about half that;
 - **Wallpaper** fills the whole image, including its blur. On a long message the wallpaper is enlarged to cover it, so you see part of it rather than exactly what was behind the message on screen. Older Safari versions draw it without blur.
 - **Excerpts and width changes** reflow text. Complex panels may look different. Choose **Full message** and **Original** to preserve the layout.
 - **Auto split** aims for pages about 2.5 times as tall as they are wide, preferring gaps between paragraphs and keeping lines intact. Turn it off to split only at browser limits. If a large panel cannot fit safely, the extension tries a lower scale and warns if it still cannot export.
-- **Multiple images** are numbered in reading order (`1.jpg`, `2.jpg`, …). **Save** downloads them individually and **Save ZIP** bundles them together. Copy is available for a single image only.
+- **Multiple images** are numbered in reading order (`Name #12-01.jpg`, `Name #12-02.jpg`, …). **Save** downloads them individually and **Save ZIP** bundles them together. Copy is available for a single image only.
 - **Safari can't export WebP**; it falls back to PNG or JPEG and the preview tells you.
 - Images in a message that are hosted on other sites may come out blank if that site doesn't allow it.
 
@@ -94,7 +94,7 @@ https://github.com/ALeafWolf/st-message-snapshot
 - **壁纸** 会铺满整张图，连模糊效果一起。长消息会把壁纸放大铺满，看到的是壁纸的一部分，不是屏幕上那一屏的背景。旧版 Safari 画出来不带模糊。
 - **选段或调整宽度** 会重新排版，复杂面板可能与原楼不同。要保留原样，选择 **整楼截图** 和 **原宽**。
 - **自动分图** 以图片宽度的约 2.5 倍为目标高度，优先在段落间留白处分图，避开文字行。关闭后只在超过浏览器限制时分图。遇到无法安全分割的超大面板，会尝试降低倍率，仍放不下时会提示。
-- **多张图片** 按阅读顺序命名为 `1.jpg`、`2.jpg` 等。**保存** 会逐张下载，**打包下载** 会生成一个 ZIP 文件。只有单张图片可以复制。
+- **多张图片** 按阅读顺序编号（`角色名 #12-01.jpg`、`角色名 #12-02.jpg`……）。**保存** 会逐张下载，**打包下载** 会生成一个 ZIP 文件。只有单张图片可以复制。
 - **Safari 导不出 WebP**，会自动改用 PNG 或 JPEG，预览里有提示。
 - 消息里引用的外站图片，如果对方网站不允许，截出来可能是空白。
 

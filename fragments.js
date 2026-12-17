@@ -65,7 +65,10 @@ function readRows(block, chrome, words) {
             const range = document.createRange();
             range.selectNodeContents(node);
             if (!range.getBoundingClientRect().height) return;
-            const lines = /pre|break-spaces/.test(style.whiteSpace) ? node.data.split("\n") : [node.data];
+            const pre = /pre|break-spaces/.test(style.whiteSpace);
+            // Card HTML is often indented. Collapse that source whitespace the way the page does,
+            // so the picker and a reflowed copy do not show stray newlines and indents.
+            const lines = pre ? node.data.split("\n") : [node.data.replace(/[\t\n\r\f ]+/g, " ")];
             let offset = 0;
             for (const [i, text] of lines.entries()) {
                 if (i) { offset += lines[i - 1].length + 1; current = null; }
@@ -114,7 +117,8 @@ export function readingRows(body, chrome, locale) {
         const run = row.runs.find(r => r.text.trim());
         if (!run) continue;
         const range = document.createRange();
-        const start = run.offset + run.text.search(/\S/);
+        // run.text may be whitespace-collapsed; offsets must index the live node.
+        const start = run.offset + run.node.data.slice(run.offset).search(/\S/);
         range.setStart(run.node, start);
         range.setEnd(run.node, start + 1);
         const rect = range.getBoundingClientRect();
@@ -335,19 +339,28 @@ function copyStyle(from, to, properties) {
 }
 const boxStyle = ["background-color","padding","border-top","border-left","border-bottom","border-right","border-radius"];
 
-export async function renderFragments(block, choice, k, capture, snapdom, width = block.offsetWidth) {
+export async function renderFragments(block, choice, k, capture, snapMedia, width = block.offsetWidth) {
     const host = document.createElement("div");
     host.style.cssText = "position:fixed;top:0;left:-100000px;width:0;height:0;overflow:hidden;pointer-events:none";
     host.setAttribute("aria-hidden","true");
     host.inert = true;
     const page = document.createElement("div");
     host.attachShadow({mode:"open"}).append(page);
-    copyStyle(block,page,[...typography,...boxStyle]);
+    const reflow = width !== block.offsetWidth;
+    // At a new width, let nowrap spans and pre blocks wrap, but keep each element's own
+    // whitespace handling: forcing pre-wrap everywhere would print source newlines and indents.
+    const copy = (from, to, properties) => {
+        copyStyle(from,to,properties);
+        if (!reflow) return;
+        const ws = to.style.whiteSpace;
+        if (ws === "nowrap") to.style.whiteSpace = "normal";
+        else if (ws === "pre") to.style.whiteSpace = "pre-wrap";
+    };
+    copy(block,page,[...typography,...boxStyle]);
     Object.assign(page.style, { boxSizing:"border-box",width:width+"px",display:"flow-root",overflowWrap:"anywhere" });
-    if (width !== block.offsetWidth) {
-        // Preserve explicit line breaks but let code, URLs and nowrap spans fit the new column.
+    if (reflow) {
         const wrap = document.createElement("style");
-        wrap.textContent = "div,span{white-space:pre-wrap!important;overflow-wrap:anywhere!important;min-width:0!important}";
+        wrap.textContent = "div,span{overflow-wrap:anywhere!important;min-width:0!important}";
         host.shadowRoot.prepend(wrap);
     }
     const groups = new Map([[block,page]]);
@@ -355,7 +368,7 @@ export async function renderFragments(block, choice, k, capture, snapdom, width 
         if (groups.has(node)) return groups.get(node);
         if (!node || !block.contains(node)) throw new Error(choice.stale);
         const el = document.createElement("div");
-        copyStyle(node,el,[...typography,...boxStyle,"margin"]);
+        copy(node,el,[...typography,...boxStyle,"margin"]);
         parent(node.parentElement).append(el);
         groups.set(node,el);
         return el;
@@ -367,7 +380,7 @@ export async function renderFragments(block, choice, k, capture, snapdom, width 
         if (!picks.length) continue;
         if (media) {
             if (!block.contains(media)) throw new Error(choice.stale);
-            const image = await (await snapdom(media,{scale:k,dpr:1,embedFonts:true})).toCanvas();
+            const image = await (await snapMedia(media,k)).toCanvas();
             image.style.cssText = "display:block;max-width:100%;height:auto;margin:0 auto";
             image.style.width = media.getBoundingClientRect().width+"px";
             parent(media.parentElement).append(image);
@@ -385,7 +398,7 @@ export async function renderFragments(block, choice, k, capture, snapdom, width 
                 if (!block.contains(source)) throw new Error(choice.stale);
                 if (source === owner) { line.append(slice); continue; }
                 const span = document.createElement("span");
-                copyStyle(source,span,[...typography,...boxStyle,"vertical-align"]);
+                copy(source,span,[...typography,...boxStyle,"vertical-align"]);
                 span.textContent = slice;
                 line.append(span);
             }
