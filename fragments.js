@@ -9,14 +9,13 @@ const labels = {
         generate: "生成图片",
         count: "已选 % 处",
         back: "重新选段",
+        returnLabel: "返回",
         close: "关闭",
         image: "图片",
         embedded: "嵌入内容",
         empty: "没有可单选的内容，可直接截整楼。",
         stale: "楼层内容已变化，请重新选择。",
-        reading: "边读边选（最新回复）",
         pick: "选段",
-        pickFirst: "点相机时先选段",
     },
     tw: {
         title: "選擇截圖內容",
@@ -27,14 +26,13 @@ const labels = {
         generate: "產生圖片",
         count: "已選 % 處",
         back: "重新選段",
+        returnLabel: "返回",
         close: "關閉",
         image: "圖片",
         embedded: "嵌入內容",
         empty: "沒有可單選的內容，可直接截整樓。",
         stale: "樓層內容已變更，請重新選擇。",
-        reading: "邊讀邊選（最新回覆）",
         pick: "選段",
-        pickFirst: "點相機時先選段",
     },
     en: {
         title: "Choose excerpts",
@@ -45,14 +43,13 @@ const labels = {
         generate: "Generate",
         count: "% selected",
         back: "Reselect",
+        returnLabel: "Back",
         close: "Close",
         image: "Image",
         embedded: "Embedded content",
         empty: "No excerpts available. Use Full message.",
         stale: "Message changed. Please reselect.",
-        reading: "Select in chat (latest reply)",
         pick: "Excerpts",
-        pickFirst: "Open this first from the camera",
     },
 };
 
@@ -161,13 +158,13 @@ export function wholeChoice(block, chrome, locale) {
     return { rows, parts:false, scroll:0, back:words.pick, stale:words.stale };
 }
 
-export function chooseFragments(block, chrome, locale, previous, reading, first) {
+export function chooseFragments(block, chrome, locale, previous) {
     const words = labels[locale];
-    const { title, hint, add, clear, full, generate, count, back, close } = words;
+    const { title, hint, add, clear, full, generate, count, back, returnLabel, close } = words;
     const rows = readRows(block, chrome, words);
     const same = previous && previous.rows.length === rows.length &&
         rows.every((row,i) => previous.rows[i].text === row.text && previous.rows[i].media === row.media);
-    for (const [i,row] of rows.entries()) row.picks = same ? previous.rows[i].picks : [];
+    for (const [i,row] of rows.entries()) row.picks = same ? [...previous.rows[i].picks] : [];
     const overlay = document.createElement("div");
     overlay.className = "mss-overlay";
     overlay.innerHTML = `
@@ -182,31 +179,13 @@ export function chooseFragments(block, chrome, locale, previous, reading, first)
           <button type="button" data-act="add">${add}</button>
         </div>
         <div class="mss-pick-footer">
+          <button type="button" data-act="back">${returnLabel}</button>
           <button type="button" data-act="full">${full}</button>
           <button type="button" data-act="generate">${generate}</button>
         </div>
       </div>`;
     const find = sel => overlay.querySelector(sel);
     const list = find(".mss-pick-list");
-    if (reading) {
-        const label = document.createElement("label");
-        const toggle = document.createElement("input");
-        toggle.type = "checkbox";
-        toggle.checked = reading.enabled;
-        toggle.onchange = () => reading.toggle(toggle.checked);
-        label.append(toggle, words.reading);
-        find(".mss-pick-tools").append(label);
-    }
-    if (first) {
-        // Global: lets people who mostly share excerpts skip the full-message preview.
-        const label = document.createElement("label");
-        const toggle = document.createElement("input");
-        toggle.type = "checkbox";
-        toggle.checked = first.checked;
-        toggle.onchange = () => first.set(toggle.checked);
-        label.append(toggle, words.pickFirst);
-        find(".mss-pick-tools").append(label);
-    }
     const action = name => find('[data-act="'+name+'"]');
     const priorFocus = document.activeElement;
     const views = rows.map((row,i) => {
@@ -333,6 +312,7 @@ export function chooseFragments(block, chrome, locale, previous, reading, first)
         overlay.onclick = e => {
             const act = e.target.closest("[data-act]")?.dataset.act;
             if (e.target === overlay || act === "close") return finish(null);
+            if (act === "back") return finish({ returnToPreview:true });
             if (act === "clear") {
                 rows.forEach((row,i) => {row.picks = []; repaint(i);});
                 resetRange();

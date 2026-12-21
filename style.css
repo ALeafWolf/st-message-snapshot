@@ -1,148 +1,559 @@
 .mss-overlay {
     position: fixed;
-    inset: 0;
-    z-index: 10000;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100vw;
+    height: 100vh;
+    width: 100dvw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    z-index: 100050;
     display: flex;
     align-items: center;
     justify-content: center;
+    box-sizing: border-box;
     padding: 16px;
-    background: rgba(0, 0, 0, 0.6);
+    background: rgba(6, 8, 14, .66);
 }
 
-.mss-dialog {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+.mss-overlay .mss-dialog {
+    --mss-ink: #e8eef9;
+    --mss-muted: #9aa7c0;
+    --mss-surface: #121725;
+    --mss-panel: #171e2f;
+    --mss-accent: #d6e2f8;
+    --mss-edge: rgba(255, 255, 255, .06);
+    --mss-serif: "Noto Serif SC", "Songti SC", SimSun, Georgia, serif;
+    position: relative;
+    box-sizing: border-box;
     width: min(100%, 1100px);
     max-height: 100%;
-    padding: 14px;
-    border: 1px solid var(--SmartThemeBorderColor);
-    border-radius: 10px;
-    background: var(--SmartThemeBlurTintColor);
-    color: var(--SmartThemeBodyColor);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+    border: none;
+    border-radius: 16px;
+    background: linear-gradient(160deg, var(--mss-panel), var(--mss-surface));
+    backdrop-filter: blur(22px);
+    box-shadow: 0 28px 64px rgba(0, 0, 0, .58), inset 0 1px 0 var(--mss-edge);
+    color: var(--mss-ink);
+    font: 13px/1.45 "Noto Sans SC", "Microsoft YaHei UI", system-ui, sans-serif;
+    text-shadow: none;
+    color-scheme: dark;
+    scrollbar-color: rgba(214, 226, 248, .34) transparent;
+}
+@supports (color: color-mix(in srgb, white, black)) {
+    .mss-overlay .mss-dialog {
+        --mss-ink: color-mix(in srgb, var(--SmartThemeBodyColor, #e6e9f2) 45%, #edf2fe);
+        --mss-muted: color-mix(in srgb, var(--mss-ink) 66%, #303b53);
+        --mss-surface: color-mix(in srgb, var(--SmartThemeBlurTintColor, #141926) 32%, #111623);
+        --mss-panel: color-mix(in srgb, var(--mss-surface) 88%, #243049);
+        --mss-accent: color-mix(in srgb, var(--SmartThemeQuoteColor, #cfdcf5) 15%, #dbe6fb);
+        scrollbar-color: color-mix(in srgb, var(--mss-accent) 34%, transparent) transparent;
+    }
 }
 
-.mss-dialog [hidden] {
-    display: none !important;
-}
+.mss-dialog [hidden] { display: none !important; }
 
-.mss-controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 16px;
-    align-items: center;
-}
-
-.mss-controls label {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    margin: 0;
-    white-space: nowrap;
-}
-
-.mss-controls select {
-    width: auto;
-    margin: 0;
-}
-
-.mss-quality input {
-    width: 120px;
-}
-
-.mss-quality span {
-    min-width: 2em;
-    font-variant-numeric: tabular-nums;
-}
-
-.mss-dialog .mss-width {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px 10px;
-}
-.mss-width label, .mss-width button {
-    margin: 0;
-    white-space: nowrap;
-}
-.mss-width output {
-    display: inline-block;
-    min-width: 4em;
-    font-variant-numeric: tabular-nums;
-    color: var(--SmartThemeQuoteColor, currentColor);
-}
-.mss-dialog .mss-width input {
-    flex: 1 1 120px;
-    min-width: 80px;
-    max-width: 420px;
-    height: 28px;
-    background: linear-gradient(var(--SmartThemeBodyColor, #aaa) 0 0) center / 100% 4px no-repeat;
-    box-shadow: none;
-    margin: 0;
-    accent-color: var(--SmartThemeQuoteColor);
-    cursor: pointer;
-}
-.mss-dialog .mss-width input::-webkit-slider-thumb {
-    width: 18px;
-    height: 18px;
-    background: var(--SmartThemeQuoteColor, #e7bd87);
-    border: 2px solid var(--SmartThemeBlurTintColor, #222);
-}
-.mss-width button {
-    padding: 5px 12px;
-    border-radius: 7px;
-    font: inherit;
-    font-size: .9em;
-    color: inherit;
-    background: transparent;
-    border: 1px solid var(--SmartThemeBorderColor, #8888);
-    cursor: pointer;
-}
-.mss-width button[aria-pressed="true"], .mss-width button:hover {
-    border-color: var(--SmartThemeQuoteColor, currentColor);
-    background: color-mix(in srgb, var(--SmartThemeQuoteColor, #e7bd87) 16%, transparent);
-}
 .mss-overlay .mss-dialog:not(.mss-picker) {
-    overflow-y: auto;
-    box-sizing: border-box;
-    max-width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) 292px;
+    grid-template-rows: minmax(0, 1fr);
+    width: min(100%, 960px);
+    height: min(88vh, 820px);
+    height: min(88dvh, 820px);
 }
-.mss-dialog .mss-actions .menu_button {
-    width: auto;
+
+.mss-overlay .mss-dialog button {
+    all: unset;
+    box-sizing: border-box;
+    background: rgba(255, 255, 255, .05);
+    border-radius: 8px;
+    color: inherit;
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+    touch-action: manipulation;
+    padding: 6px 10px;
+}
+.mss-overlay .mss-dialog button:enabled:hover { background-color: rgba(255, 255, 255, .11); }
+.mss-overlay .mss-dialog button:disabled { opacity: .48; cursor: default; }
+.mss-overlay .mss-dialog :is(button, input, [tabindex]):focus-visible {
+    outline: 2px solid var(--mss-accent);
+    outline-offset: -2px;
+}
+.mss-overlay .mss-dialog button.mss-round,
+.mss-overlay .mss-picker button[data-act="close"] {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 50%;
+    font: 20px/1 system-ui, sans-serif;
+    color: var(--mss-muted);
+}
+.mss-overlay .mss-dialog button.mss-primary,
+.mss-overlay .mss-picker button[data-act="generate"] {
+    background: linear-gradient(180deg, #eef3fd, var(--mss-accent));
+    box-shadow: 0 5px 16px rgba(182, 200, 236, .16);
+    color: #131826;
+    font-weight: 650;
+    letter-spacing: .04em;
+}
+.mss-overlay .mss-dialog button.mss-primary:enabled:hover,
+.mss-overlay .mss-picker button[data-act="generate"]:enabled:hover {
+    filter: brightness(1.07);
+}
+.mss-overlay .mss-dialog button.mss-primary:focus-visible { outline-color: #4a5d7e; }
+
+.mss-stage {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) auto;
+    align-items: center;
+    min-width: 0;
+    min-height: 0;
+    padding: 0 22px;
+    background: radial-gradient(ellipse at 50% 42%, rgba(43, 58, 85, .40), rgba(9, 13, 22, .54));
+}
+.mss-preview-label {
+    grid-area: 1 / 1;
+    padding-block: 15px;
+    color: var(--mss-muted);
+    letter-spacing: .12em;
+    font-size: 11px;
+}
+.mss-size {
+    grid-area: 1 / 2 / 2 / 4;
+    min-width: 0;
+    text-align: end;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--mss-muted);
+    overflow-wrap: anywhere;
+}
+.mss-overlay .mss-dialog button.mss-back {
+    grid-area: 3 / 1;
+    justify-self: start;
+    margin-block: 10px;
+    font-size: 12px;
     white-space: nowrap;
 }
-.mss-dialog .mss-actions .mss-zip { color: inherit; font: inherit; }
-.mss-dialog .mss-controls .mss-auto-split { margin: 0; }
-@media (max-width: 640px) {
-    .mss-dialog .mss-width { gap: 4px 6px; }
-    .mss-width label { margin-inline-end: auto; }
-    .mss-width button { padding: 6px 8px; }
-    .mss-dialog .mss-width input { order: 1; flex-basis: 100%; max-width: none; }
-    .mss-dialog .mss-controls label { max-width: 100%; }
-    .mss-dialog .mss-controls select { min-width: 0; }
-}
-
-.mss-info {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    font-size: 0.9em;
-    opacity: 0.85;
-}
-
+.mss-panel .mss-options-title,
+.mss-export-footer .mss-summary-row { display: none; }
+.mss-overlay .mss-dialog .mss-stage button.mss-close,
+.mss-overlay .mss-dialog .mss-panel button.mss-collapse,
+.mss-overlay .mss-dialog button.mss-open-pick-save { display: none; }
 .mss-note {
-    color: var(--SmartThemeQuoteColor);
-}
-
-.mss-preview {
-    flex: 1;
-    overscroll-behavior: contain;
-    min-height: 120px;
+    grid-area: 3 / 2 / 4 / 4;
+    padding: 7px 0 7px 10px;
+    text-align: end;
+    font-size: 11px;
+    color: var(--mss-muted);
+    overflow-wrap: anywhere;
+    max-height: 6em;
     overflow: auto;
-    text-align: center;
+}
+.mss-preview {
+    grid-area: 2 / 1 / 3 / 4;
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border-block: 1px solid var(--mss-edge);
+    padding: 18px 12px;
+    background: radial-gradient(ellipse at 50% 42%, rgba(49, 63, 91, .20), transparent 80%);
+    scrollbar-width: thin;
+}
+.mss-preview[data-bg="transparent"] {
+    background: repeating-conic-gradient(rgba(188, 201, 228, .09) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+}
+.mss-page {
+    flex: none;
+    max-width: 100%;
+    min-width: 0;
+    margin: 0;
+}
+.mss-page:only-child { margin-block: auto; }
+.mss-page figcaption {
+    margin-block-end: 6px;
+    text-align: end;
+    color: var(--mss-muted);
+    font: 11px/1.5 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .08em;
+}
+.mss-preview .mss-page img {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    border-radius: 9px;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, .4), 0 0 0 1px var(--mss-edge);
+}
+.mss-busy .mss-page { opacity: .46; }
+
+.mss-panel {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: 14px 18px 0;
+    border-inline-start: 1px solid var(--mss-edge);
+    background: color-mix(in srgb, var(--mss-panel) 81%, transparent);
+}
+.mss-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-block-end: 12px;
+    border-bottom: 1px solid var(--mss-edge);
+}
+.mss-dialog :is(.mss-panel-head h2, .mss-pick-save-head h2, .mss-pick-head strong) {
+    margin: 0;
+    color: var(--mss-ink);
+    font: 500 16px/1.4 var(--mss-serif);
+    letter-spacing: .07em;
+}
+.mss-controls {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    padding-block: 14px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+.mss-field { display: grid; gap: 5px; }
+.mss-field > :is(span, label) {
+    display: flex;
+    justify-content: space-between;
+    margin: 0;
+    color: var(--mss-muted);
+    font-size: 12px;
+}
+.mss-field output {
+    color: var(--mss-ink);
+    font-variant-numeric: tabular-nums;
+}
+.mss-segments {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 3px;
+    padding: 3px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, .035);
+}
+.mss-overlay .mss-dialog .mss-segments button {
+    background: none;
     border-radius: 6px;
-    background: repeating-conic-gradient(rgba(128, 128, 128, 0.18) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+    padding: 5px 2px;
+    color: var(--mss-muted);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+.mss-overlay .mss-dialog :is(.mss-segments, .mss-width-pills) button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--mss-accent) 17%, transparent);
+    color: var(--mss-ink);
+}
+.mss-overlay .mss-dialog .mss-controls input[type="range"] {
+    all: unset;
+    inline-size: 100%;
+    block-size: 23px;
+    background: linear-gradient(to right, var(--mss-accent) var(--mss-fill, 0%), rgba(226, 234, 248, .15) 0) center / 100% 2px no-repeat;
+    cursor: pointer;
+}
+.mss-controls input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    width: 13px;
+    height: 13px;
+    border: none;
+    border-radius: 50%;
+    background: #eef3fc;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .45);
+}
+.mss-controls input[type="range"]::-moz-range-thumb {
+    width: 13px;
+    height: 13px;
+    border: none;
+    border-radius: 50%;
+    background: #eef3fc;
+}
+.mss-width-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.mss-overlay .mss-dialog .mss-width-pills button {
+    border-radius: 99px;
+    padding: 3px 9px;
+    font-size: 11px;
+}
+.mss-switches {
+    display: grid;
+    gap: 9px;
+    border-top: 1px solid var(--mss-edge);
+    padding-top: 10px;
+}
+.mss-switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0;
+    min-height: 25px;
+    cursor: pointer;
+}
+.mss-overlay .mss-dialog .mss-switch-row input {
+    all: unset;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    padding: 2px;
+    width: 32px;
+    height: 18px;
+    border-radius: 99px;
+    background: rgba(220, 228, 245, .14);
+    cursor: pointer;
+}
+.mss-overlay .mss-dialog .mss-switch-row input:checked {
+    background: color-mix(in srgb, var(--mss-accent) 44%, transparent);
+}
+.mss-overlay .mss-dialog .mss-switch-row input::before {
+    content: "";
+    position: static;
+    transform: none;
+    clip-path: none;
+    margin: 0;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #f5f7fd;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .35);
+}
+.mss-overlay .mss-dialog .mss-switch-row input:checked::before { transform: translateX(14px); }
+.mss-dialog .mss-reading-help {
+    margin: 0 0 8px;
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--mss-muted);
+}
+.mss-dialog .mss-reading-help:last-child { margin-bottom: 0; }
+.mss-export-footer {
+    padding: 12px 0 16px;
+    border-top: 1px solid var(--mss-edge);
+}
+.mss-actions { display: grid; gap: 8px; }
+.mss-overlay .mss-dialog .mss-actions button { min-height: 36px; }
+
+.mss-pick-save {
+    position: absolute;
+    z-index: 4;
+    inset: 0;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    min-height: 0;
+    background: radial-gradient(ellipse at 50% 30%, var(--mss-panel), var(--mss-surface) 72%);
+    box-shadow: inset 0 1px 0 var(--mss-edge);
+}
+.mss-pick-save-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 7px 12px;
+    padding: 12px 16px 10px;
+    border-bottom: 1px solid var(--mss-edge);
+}
+.mss-pick-save-count, .mss-pick-save-order {
+    color: var(--mss-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+.mss-pick-save-tools { display: flex; gap: 6px; justify-self: end; }
+.mss-overlay .mss-dialog button.mss-pick-save-close { justify-self: end; }
+.mss-pick-save-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 12px;
+    overflow: auto;
+    padding: 14px 16px 20px;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+.mss-overlay .mss-dialog button.mss-save-card {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    text-align: start;
+    gap: 6px;
+    min-width: 0;
+    padding: 7px 8px 8px;
+    border-radius: 11px;
+    opacity: .58;
+}
+.mss-overlay .mss-dialog button.mss-save-card[aria-pressed="true"] {
+    opacity: 1;
+    background: color-mix(in srgb, var(--mss-accent) 14%, var(--mss-surface));
+    box-shadow: 0 5px 18px rgba(172, 192, 229, .16);
+}
+.mss-save-card-number {
+    grid-area: 1 / 1;
+    color: var(--mss-ink);
+    font: 500 24px/1 var(--mss-serif);
+    font-variant-numeric: lining-nums tabular-nums;
+    padding-inline: 3px;
+}
+.mss-save-card-check {
+    grid-area: 1 / 2;
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: rgba(226, 234, 248, .13);
+}
+.mss-save-card[aria-pressed="true"] .mss-save-card-check {
+    color: #131826;
+    background: var(--mss-accent);
+}
+.mss-save-card[aria-pressed="true"] .mss-save-card-check::after {
+    content: "✓";
+    font-size: 12px;
+    line-height: 1;
+}
+.mss-save-card img {
+    grid-area: 2 / 1 / 3 / 3;
+    width: 100%;
+    height: clamp(78px, 17dvh, 145px);
+    border-radius: 6px;
+    object-fit: cover;
+    object-position: top;
+}
+.mss-pick-save-foot {
+    border-top: 1px solid var(--mss-edge);
+    padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+}
+.mss-dialog .mss-pick-save-order {
+    margin: 0 0 8px;
+    max-height: 4.4em;
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+.mss-pick-save-actions { display: flex; gap: 8px; justify-content: space-between; }
+.mss-overlay .mss-dialog .mss-pick-save-actions button { min-height: 40px; }
+.mss-overlay .mss-dialog button.mss-pick-save-confirm { min-width: min(62%, 170px); }
+
+@media (max-width: 768px) {
+    .mss-overlay {
+        align-items: flex-end;
+        padding:
+            max(60px, calc(env(safe-area-inset-top, 0px) + 16px))
+            env(safe-area-inset-right, 0px)
+            0
+            env(safe-area-inset-left, 0px);
+    }
+    .mss-overlay .mss-dialog:not(.mss-picker) {
+        width: 100%;
+        height: 100%;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto;
+        border-radius: 20px 20px 0 0;
+    }
+    .mss-stage {
+        padding: 8px 14px 0;
+        column-gap: 8px;
+    }
+    .mss-preview-label, .mss-panel .mss-proof-title { display: none; }
+    .mss-overlay .mss-dialog button.mss-back { grid-area: 1 / 1; margin-block: 7px; min-height: 36px; padding-inline: 11px; }
+    .mss-size { grid-area: 1 / 2; text-align: center; }
+    .mss-overlay .mss-dialog .mss-stage button.mss-close {
+        grid-area: 1 / 3;
+        display: grid;
+        width: 36px;
+        height: 36px;
+    }
+    .mss-preview { padding: 14px 6px; gap: 16px; }
+    .mss-note { grid-column: 1 / -1; padding: 5px 0; text-align: start; }
+    .mss-export-footer {
+        padding: 10px 14px max(14px, calc(10px + env(safe-area-inset-bottom, 0px)));
+        background: var(--mss-panel);
+    }
+    .mss-export-footer .mss-summary-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+    }
+    .mss-summary {
+        min-width: 0;
+        color: var(--mss-muted);
+        font-size: 11.5px;
+        overflow-wrap: anywhere;
+    }
+    .mss-overlay .mss-dialog .mss-options,
+    .mss-overlay .mss-dialog .mss-panel button.mss-collapse {
+        flex: none;
+        border-radius: 99px;
+        padding: 5px 10px;
+        font-size: 12px;
+        background: color-mix(in srgb, var(--mss-accent) 13%, transparent);
+    }
+    .mss-overlay .mss-dialog .mss-actions button { min-height: 42px; border-radius: 11px; }
+    .mss-actions:has(.mss-open-pick-save:not([hidden])) { grid-template-columns: 1.45fr 1fr; }
+    .mss-overlay .mss-dialog button.mss-open-pick-save { display: block; }
+    .mss-overlay .mss-dialog button.mss-zip,
+    .mss-overlay .mss-dialog .mss-panel button.mss-close { display: none; }
+    .mss-overlay .mss-dialog button.mss-sheet-scrim {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        border-radius: 0;
+        background: rgba(7, 10, 18, .52);
+    }
+    .mss-panel {
+        box-sizing: border-box;
+        position: absolute;
+        z-index: 2;
+        inset: auto 0 0;
+        height: min(68%, 620px);
+        visibility: hidden;
+        transform: translateY(100%);
+        transition: transform .22s ease, visibility .22s;
+        border: none;
+        border-radius: 22px 22px 0 0;
+        padding: 10px 18px env(safe-area-inset-bottom);
+        background: linear-gradient(180deg, var(--mss-panel), var(--mss-surface));
+        backdrop-filter: blur(22px);
+        box-shadow: 0 -16px 42px rgba(0, 0, 0, .56), inset 0 1px 0 var(--mss-edge);
+    }
+    .mss-sheet-open .mss-panel { visibility: visible; transform: none; }
+    .mss-panel::before {
+        content: "";
+        flex: none;
+        align-self: center;
+        width: 36px;
+        height: 4px;
+        margin-bottom: 8px;
+        border-radius: 99px;
+        background: rgba(255, 255, 255, .18);
+    }
+    .mss-panel .mss-options-title,
+    .mss-overlay .mss-dialog .mss-panel button.mss-collapse { display: block; }
+    .mss-controls { gap: 8px; padding: 10px 8px 12px 0; }
+    .mss-overlay .mss-dialog .mss-controls input[type="range"] { block-size: 20px; }
+    .mss-overlay .mss-dialog .mss-segments button { min-height: 30px; }
+    .mss-switch-row { min-height: 31px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .mss-overlay .mss-panel, #chat > .mes > .mss-reading-layer { transition: none; }
 }
 
 /* Reading controls sit outside the rendered content and never enter the image. */
@@ -154,6 +565,11 @@
     overflow: hidden;
     contain: layout paint;
     user-select: none;
+    transition: opacity .16s, visibility .16s;
+}
+#chat > .mes > .mss-reading-hidden {
+    opacity: 0;
+    visibility: hidden;
 }
 #chat .mss-reading-layer .mss-reading-check {
     all: unset;
@@ -168,13 +584,23 @@
     touch-action: manipulation;
     opacity: .38;
 }
+#chat .mss-reading-layer.mss-reading-hidden .mss-reading-check {
+    pointer-events: none;
+}
 .mss-reading-check::before {
     content: "";
-    width: 14px;
-    height: 14px;
+    width: var(--mss-check-box, 14px);
+    height: var(--mss-check-box, 14px);
     box-sizing: border-box;
     border: 1.5px solid currentColor;
     border-radius: 4px;
+}
+#chat > .mes > .mss-reading-layer[data-tight="1"] {
+    --mss-check-box: 12px;
+}
+#chat > .mes > .mss-reading-layer[data-tight="1"] .mss-reading-check[aria-checked="true"]::after {
+    width: 3.5px;
+    height: 7px;
 }
 #chat .mss-reading-layer .mss-reading-check:is(:focus-visible,:hover,[aria-checked="true"]) {
     opacity: 1;
@@ -191,95 +617,112 @@
     border-width: 0 2px 2px 0;
     transform: translateY(-1px) rotate(45deg);
 }
-#chat > .mes > .auto-rewrite-actions:has(.mss-reading-camera) {
-    translate: 0 var(--mss-lift, 0px);
+.mss-reading-dock {
+    display: flex;
+    justify-content: center;
+    border: none;
+    width: 100%;
+    pointer-events: none;
+    margin: 0 0 4px;
+    position: relative;
+    z-index: 3;
 }
-#chat > .mes > .auto-rewrite-actions[style*="--mss-lift"] .auto-rewrite-row {
-    border-radius: 16px;
-    background: var(--SmartThemeBlurTintColor, #222);
-    backdrop-filter: blur(12px);
+.mss-reading-dock .mss-reading-bar {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    max-width: 100%;
+    padding: 4px 12px;
+    border-radius: 999px;
+    pointer-events: auto;
+    background: rgba(20, 26, 40, .46);
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #141a28) 46%, transparent);
+    border: none;
+    color: var(--SmartThemeBodyColor, #eee);
+    backdrop-filter: blur(10px);
 }
-#leftSendForm > :is(.mss-reading-camera, .mss-reading-clear) {
-    background: transparent;
-    border: 0;
-    color: inherit;
-    font: inherit;
+:is(#form_sheld, .mss-reading-dock) .mss-reading-bar > button {
+    all: unset;
+    box-sizing: border-box;
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    min-height: 22px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .05);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     cursor: pointer;
-    margin: 0;
-    padding: 0;
-    width: 30px;
-    min-height: 32px;
-}
-:is(.auto-rewrite-buttons, #leftSendForm) :is(.mss-reading-camera, .mss-reading-clear) {
     position: relative;
     flex: none;
-    order: 100;
 }
-:is(.auto-rewrite-buttons, #leftSendForm) .mss-reading-clear:disabled {
+:is(#form_sheld, .mss-reading-dock) .mss-reading-bar > button:enabled:hover {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+}
+:is(#form_sheld, .mss-reading-dock) .mss-reading-bar > button:focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: 1px;
+}
+:is(#form_sheld, .mss-reading-dock) .mss-reading-bar > button:is(:disabled, [aria-disabled="true"]) {
+    background: transparent;
     opacity: .35;
     cursor: default;
 }
-.mss-reading-camera[data-count]::after {
+:is(#form_sheld, .mss-reading-dock) .mss-reading-bar > button > i {
+    font-size: 13px;
+    line-height: 1;
+    width: auto;
+    height: auto;
+}
+.mss-reading-dock .mss-reading-camera[data-count]::after {
     content: attr(data-count);
     position: absolute;
-    top: -1px;
-    right: -5px;
-    padding: 0 3px;
-    min-width: 13px;
+    top: -2px;
+    right: -3px;
+    padding: 0 2px;
+    min-width: 12px;
     box-sizing: border-box;
     border-radius: 9px;
-    font: 600 10px/13px system-ui, sans-serif;
+    font: 600 9px/12px system-ui, sans-serif;
+    text-align: center;
     background: var(--SmartThemeQuoteColor, #e7bd87);
     color: var(--SmartThemeBlurTintColor, #222);
     color: color-mix(in srgb, var(--SmartThemeBlurTintColor, #182031) 55%, #14151c);
     text-shadow: none;
 }
-
-.mss-preview img {
-    display: block;
-    max-width: 100%;
-    height: auto;
-    margin: 0 auto;
+.mss-reading-dock .mss-reading-bar:hover {
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #141a28) 58%, transparent);
+}
+:is(#form_sheld, .mss-reading-dock) .mss-reading-bar > button[aria-pressed="true"] {
+    background: color-mix(in srgb, currentColor 22%, transparent);
+}
+.mss-reading-sep {
+    flex: 0 0 1px;
+    height: 10px;
+    background: rgba(255, 255, 255, .12);
+}
+.mss-reading-dock .mss-reading-hint {
+    min-width: 0;
+    font-size: 12px;
+    line-height: 1.3;
+    opacity: .78;
+    user-select: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
-/* 分张时一张一张竖着排 */
-.mss-preview img + img {
-    margin-top: 12px;
-}
 
-.mss-busy .mss-preview img {
-    opacity: 0.4;
-}
-
-.mss-busy .mss-actions {
-    pointer-events: none;
-    opacity: 0.5;
-}
-
-.mss-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: flex-end;
-}
-
-.mss-actions .menu_button {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    margin: 0;
-    padding: 6px 14px;
-}
-
-/* Scope these controls to the selection step. */
+/* P1 shares the export surfaces and primary action. */
 .mss-overlay .mss-picker {
+    display: flex;
+    flex-direction: column;
     width: min(100%, 760px);
-    box-sizing: border-box;
-    background-color: var(--SmartThemeBlurTintColor, #202126);
-    backdrop-filter: blur(18px);
-    --mss-ink: var(--SmartThemeBodyColor, #eee);
-    --mss-accent: var(--SmartThemeQuoteColor, #e7bd87);
-    --mss-edge: var(--SmartThemeBorderColor, #74747460);
+    max-height: min(88dvh, 820px);
+    gap: 10px;
+    padding: 16px 18px 18px;
 }
 .mss-picker .mss-pick-head, .mss-picker .mss-pick-tools, .mss-picker .mss-pick-footer {
     display: flex;
@@ -289,22 +732,6 @@
     flex-shrink: 0;
 }
 .mss-picker .mss-pick-head { justify-content: space-between; font-size: 1.1em; }
-.mss-picker button {
-    color: var(--mss-ink);
-    background: color-mix(in srgb, var(--mss-ink) 6%, transparent);
-    border: 1px solid var(--mss-edge);
-    border-radius: 7px;
-    padding: 7px 12px;
-    font: inherit;
-    cursor: pointer;
-    line-height: 1.35;
-    min-height: 36px;
-    width: auto;
-    margin: 0;
-}
-.mss-picker button:disabled { opacity: .45; cursor: default; }
-.mss-picker button:enabled:hover, .mss-picker button:focus-visible { border-color: var(--mss-accent); }
-.mss-picker button[data-act="close"] { font-size: 1.4em; background: transparent; padding: 0 9px; border: 0; }
 .mss-picker .mss-pick-tip, .mss-picker .mss-pick-tools { font-size: .9em; }
 .mss-picker .mss-pick-tip { opacity: .85; }
 .mss-picker .mss-pick-list {
@@ -315,6 +742,7 @@
     max-height: 58dvh;
     border-block: 1px solid var(--mss-edge);
     outline-offset: -2px;
+    scrollbar-width: thin;
 }
 .mss-pick-list .mss-pick-row {
     display: flex;
@@ -345,25 +773,31 @@
 .mss-pick-row.mss-picked { background: color-mix(in srgb, var(--mss-accent) 9%, transparent); }
 .mss-pick-row mark { color: inherit; background: color-mix(in srgb, var(--mss-accent) 24%, transparent); }
 .mss-pick-tools span { margin-inline-end: auto; }
-.mss-pick-tools label { display: flex; align-items: center; cursor: pointer; gap: 4px; }
-.mss-pick-footer button { flex: 1; }
-.mss-picker button[data-act="generate"] {
-    border-color: var(--mss-accent);
-    background: color-mix(in srgb, var(--mss-accent) 23%, transparent);
-    font-weight: 600;
-}
-.mss-dialog .mss-actions .mss-back { color: inherit; font: inherit; margin-inline-end: auto; width: auto; white-space: nowrap; }
+.mss-overlay .mss-picker .mss-pick-footer button { flex: 1; min-height: 38px; }
+.mss-overlay .mss-picker .mss-pick-footer button[data-act="back"] { flex: 0 0 auto; min-width: 72px; }
+
 .mss-pick-row input[type="checkbox"]:indeterminate::before {
     clip-path: inset(40% 0);
     transform: scale(1);
 }
-@media (max-width: 540px) {
-    .mss-overlay .mss-picker { padding: 10px; gap: 7px; }
-    .mss-picker button { min-height: 40px; padding-inline: 10px; }
-    .mss-dialog .mss-actions:has(.mss-back) { gap: 5px; }
-    .mss-dialog .mss-actions:has(.mss-back) .menu_button { padding: 6px 8px; }
+@media (max-width: 768px) {
+    .mss-overlay .mss-picker {
+        width: 100%;
+        max-height: 100%;
+        border-radius: 20px 20px 0 0;
+        padding: 14px 14px max(14px, calc(10px + env(safe-area-inset-bottom, 0px)));
+        gap: 8px;
+    }
+    .mss-overlay .mss-picker .mss-pick-footer button { min-height: 42px; }
 }
 @media (max-height: 480px) {
-    .mss-overlay .mss-picker { gap: 4px; padding: 6px 10px; }
+    .mss-overlay {
+        padding:
+            max(12px, env(safe-area-inset-top, 0px))
+            max(12px, env(safe-area-inset-right, 0px))
+            0
+            max(12px, env(safe-area-inset-left, 0px));
+    }
+    .mss-overlay .mss-picker { gap: 5px; padding: 8px 10px max(10px, env(safe-area-inset-bottom, 0px)); }
     .mss-picker .mss-pick-tip { display: none; }
 }

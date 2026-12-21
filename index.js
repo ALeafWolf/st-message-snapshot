@@ -5,8 +5,7 @@ import { chooseFragments, renderFragments, wholeChoice } from "./fragments.js";
 import { mountReadingCamera } from "./reading.js";
 
 const MODULE = "messageSnapshot";
-// pickFirst：点相机先开选段窗口；默认关，直接出整楼预览，要选段从预览里点「选段」。
-const DEFAULTS = { format: "jpeg", scale: 2, quality: 90, background: "theme", pickFirst: false };
+const DEFAULTS = { format: "jpeg", scale: 2, quality: 90, background: "theme" };
 const FORMATS = {
     jpeg: { label: "JPEG", mime: "image/jpeg", ext: "jpg", lossy: true, alpha: false },
     webp: { label: "WebP", mime: "image/webp", ext: "webp", lossy: true, alpha: true },
@@ -40,7 +39,7 @@ const MAX_DENSITY = 3;
 // 原图总像素不超过这个数才留在内存里（换格式、质量、底色时不用重画）；再大就每次重画，省内存。
 const KEEP_PIXELS = 40_000_000;
 
-// 界面文字。不走酒馆的 addLocaleData：它拿英文原句当键、不许覆盖已有条目，"Save"、"Copy" 这类词会被酒馆自己的译法顶掉。
+// 界面文字独立于酒馆字典，避免同名条目被酒馆已有的译法覆盖。
 const STRINGS = {
     en: {
         saveAsImage: "Save as image",
@@ -58,22 +57,37 @@ const STRINGS = {
         bgTransparentAlphaOnly: "Transparent (PNG / WebP only)",
         generating: "Generating…",
         failed: "Failed to generate",
-        save: "Save",
-        copy: "Copy",
-        share: "Share",
+        save: "Save image",
         close: "Close",
-        copyAs: "Copy {format}",
-        copyAsPng: "The clipboard only accepts PNG: copies a PNG at the current scale and background. {format} and quality apply to Save and Share only.",
-        copied: "Copied to clipboard",
-        copyFailed: "Copy failed: {error}",
-        shareFailed: "Share failed: {error}",
+        preview: "Preview",
+        proof: "Export proof",
+        options: "Options",
+        collapse: "Collapse",
+        autoSplit: "Auto split",
+        readingMode: "Select in chat",
+        readingHelp: "Tap the message text to show checkboxes; tap again to hide.",
+        hideDock: "Hide bottom quick bar",
+        hideDockHelp: "When hidden, open this page from the camera button inside the menu next to the edit icon.",
+        zip: "Save ZIP",
+        saveAll: "Save all",
+        pickSave: "Save selected",
+        pickTitle: "Select images to save",
+        pickCount: "{count} / {total} selected",
+        selectAll: "Select all",
+        clear: "Clear",
+        back: "Back",
+        saveOrder: "Save order: {numbers}",
+        orderSeparator: ", ",
+        pickEmpty: "Select at least one image",
+        saveSelected: "Save in order ({count})",
+        saving: "Saving {current} / {total}…",
+        autoSplitOff: "Auto split off",
+        imageNumber: "Image {number}",
         scaleClamped: "Image exceeds the browser's canvas limit; scale lowered to {scale}×",
         pieces: "{count} images",
         widthPx: "{width}px wide",
         total: "{size} total",
         split: "Numbered in reading order",
-        autoSplit: "Auto split",
-        zip: "Save ZIP",
         unsafe: "No safe break found. Select fewer paragraphs or omit the oversized panel.",
         capLowered: "This browser cut off tall images; each image is now limited to {px}px",
         maybeCut: "The bottom of an image may be incomplete",
@@ -88,7 +102,7 @@ const STRINGS = {
         format: "格式",
         scale: "清晰度",
         layoutWidth: "排版宽度",
-        phone: "手机阅读",
+        phone: "手机",
         original: "原宽",
         reflow: "已按新宽度排版，复杂面板可能与原楼不同。",
         quality: "质量",
@@ -99,22 +113,37 @@ const STRINGS = {
         bgTransparentAlphaOnly: "透明（仅 PNG / WebP）",
         generating: "生成中…",
         failed: "生成失败",
-        save: "保存",
-        copy: "复制",
-        share: "分享",
+        save: "保存图片",
         close: "关闭",
-        copyAs: "复制 {format}",
-        copyAsPng: "剪贴板只收 PNG：按当前清晰度和底色复制为 PNG，{format} 与质量设置只作用于保存和分享",
-        copied: "已复制到剪贴板",
-        copyFailed: "复制失败：{error}",
-        shareFailed: "分享失败：{error}",
+        preview: "预览",
+        proof: "导出校样",
+        options: "功能和参数",
+        collapse: "收起",
+        autoSplit: "自动分图",
+        readingMode: "边读边选",
+        readingHelp: "单击正文部分，左侧出现勾选框，再次单击隐藏",
+        hideDock: "隐藏下方菜单便捷按钮",
+        hideDockHelp: "关闭后可在小铅笔左侧按钮中点击相机按钮唤出页面",
+        zip: "打包 ZIP",
+        saveAll: "全部保存",
+        pickSave: "逐张存",
+        pickTitle: "选择要保存的图片",
+        pickCount: "已选 {count} / {total} 张",
+        selectAll: "全选",
+        clear: "清空",
+        back: "返回",
+        saveOrder: "保存顺序：{numbers}",
+        orderSeparator: "、",
+        pickEmpty: "请至少选择 1 张图片",
+        saveSelected: "按序保存（{count} 张）",
+        saving: "保存中 {current} / {total}…",
+        autoSplitOff: "自动分图已关闭",
+        imageNumber: "第 {number} 张",
         scaleClamped: "长图超过浏览器画布上限，清晰度已降到 {scale}×",
         pieces: "共 {count} 张",
         widthPx: "宽 {width}px",
         total: "合计 {size}",
         split: "按阅读顺序编号",
-        autoSplit: "自动分图",
-        zip: "打包下载",
         unsafe: "找不到安全的分图位置，请减少选段或单独截取超长面板。",
         capLowered: "这个浏览器画不全太高的图，每张已限制在 {px}px 以内",
         maybeCut: "图片底部可能没画全",
@@ -129,7 +158,7 @@ const STRINGS = {
         format: "格式",
         scale: "清晰度",
         layoutWidth: "排版寬度",
-        phone: "手機閱讀",
+        phone: "手機",
         original: "原寬",
         reflow: "已按新寬度排版，複雜面板可能與原樓不同。",
         quality: "品質",
@@ -140,22 +169,37 @@ const STRINGS = {
         bgTransparentAlphaOnly: "透明（僅 PNG / WebP）",
         generating: "產生中…",
         failed: "產生失敗",
-        save: "儲存",
-        copy: "複製",
-        share: "分享",
+        save: "儲存圖片",
         close: "關閉",
-        copyAs: "複製 {format}",
-        copyAsPng: "剪貼簿只收 PNG：按目前清晰度和底色複製為 PNG，{format} 與品質設定只作用於儲存和分享",
-        copied: "已複製到剪貼簿",
-        copyFailed: "複製失敗：{error}",
-        shareFailed: "分享失敗：{error}",
+        preview: "預覽",
+        proof: "匯出校樣",
+        options: "功能與參數",
+        collapse: "收起",
+        autoSplit: "自動分圖",
+        readingMode: "邊讀邊選",
+        readingHelp: "單擊正文部分，左側出現勾選框，再次單擊隱藏",
+        hideDock: "隱藏下方選單便捷按鈕",
+        hideDockHelp: "關閉後可在小鉛筆左側按鈕中點擊相機按鈕喚出頁面",
+        zip: "打包 ZIP",
+        saveAll: "全部儲存",
+        pickSave: "逐張存",
+        pickTitle: "選擇要儲存的圖片",
+        pickCount: "已選 {count} / {total} 張",
+        selectAll: "全選",
+        clear: "清空",
+        back: "返回",
+        saveOrder: "儲存順序：{numbers}",
+        orderSeparator: "、",
+        pickEmpty: "請至少選擇 1 張圖片",
+        saveSelected: "依序儲存（{count} 張）",
+        saving: "儲存中 {current} / {total}…",
+        autoSplitOff: "自動分圖已關閉",
+        imageNumber: "第 {number} 張",
         scaleClamped: "長圖超過瀏覽器畫布上限，清晰度已降到 {scale}×",
         pieces: "共 {count} 張",
         widthPx: "寬 {width}px",
         total: "合計 {size}",
         split: "依閱讀順序編號",
-        autoSplit: "自動分圖",
-        zip: "打包下載",
         unsafe: "找不到安全的分圖位置，請減少選段或單獨擷取超長面板。",
         capLowered: "這個瀏覽器畫不全太高的圖，每張已限制在 {px}px 以內",
         maybeCut: "圖片底部可能沒畫全",
@@ -218,7 +262,8 @@ const ctx = () => SillyTavern.getContext();
 
 function settings() {
     const all = ctx().extensionSettings;
-    all[MODULE] = { ...DEFAULTS, ...all[MODULE] };
+    const saved = all[MODULE];
+    all[MODULE] = Object.fromEntries(Object.entries(DEFAULTS).map(([key, value]) => [key, saved?.[key] ?? value]));
     return all[MODULE];
 }
 
@@ -441,9 +486,6 @@ async function compose(raw, block, scale, background) {
 
 const toBlob = (canvas, mime, quality) => new Promise((ok) => canvas.toBlob(ok, mime, quality));
 
-// 剪贴板写图片目前各浏览器只收 PNG；哪天支持别的格式了就直接复制当前格式。
-const canCopy = (mime) => mime === "image/png" || !!globalThis.ClipboardItem?.supports?.(mime);
-
 /** 浏览器不会编码的格式（Safari 的 WebP）toBlob 会悄悄给 PNG，这里认出来换掉。 */
 async function encode(canvas, format, quality) {
     const f = FORMATS[format];
@@ -476,66 +518,120 @@ const effectiveBackground = (s) => (s.background === "transparent" && !FORMATS[s
 
 const kb = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`);
 
-function optionList(pairs, current) {
-    return pairs.map(([value, label]) => `<option value="${value}"${String(value) === String(current) ? " selected" : ""}>${label}</option>`).join("");
+function segments(key, pairs) {
+    return `<div class="mss-field">
+        <span id="mss-label-${key}">${tr(key)}</span>
+        <div class="mss-segments" role="group" aria-labelledby="mss-label-${key}">
+            ${pairs.map(([value, label]) =>
+                `<button type="button" data-option="${key}" value="${value}">${label}</button>`).join("")}
+        </div>
+    </div>`;
 }
 
-function dialogHtml(s) {
+function switchRow(name, label, description = "") {
+    return `<label class="mss-switch-row"><span>${tr(label)}</span>
+        <input type="checkbox" role="switch" class="${name}" ${description}></label>`;
+}
+
+function dialogHtml(choice) {
     const backgrounds = [["theme", tr("bgTheme")], ["wallpaper", tr("bgWallpaper")], ["transparent", tr("bgTransparent")]];
+    const close = `<button type="button" class="mss-close mss-round" aria-label="${tr("close")}">×</button>`;
     return `
-<div class="mss-dialog" role="dialog" aria-label="${tr("saveAsImage")}">
-  <div class="mss-controls">
-    <label>${tr("format")}<select class="text_pole" data-k="format">${optionList(Object.entries(FORMATS).map(([k, f]) => [k, f.label]), s.format)}</select></label>
-    <label>${tr("scale")}<select class="text_pole" data-k="scale">${optionList(SCALES.map((n) => [n, `${n}×`]), s.scale)}</select></label>
-    <label class="mss-quality">${tr("quality")}<input type="range" min="50" max="100" step="5" data-k="quality" value="${s.quality}"><span>${s.quality}</span></label>
-    <label>${tr("background")}<select class="text_pole" data-k="background">${optionList(backgrounds, s.background)}</select></label>
-    <label><input type="checkbox" class="mss-auto-split" checked>${tr("autoSplit")}</label>
-  </div>
-  <div class="mss-width">
-    <label for="mss-width-slider">${tr("layoutWidth")} <output for="mss-width-slider"></output></label>
-    <input type="range" id="mss-width-slider" step="1">
-    <button type="button" data-width="phone">${tr("phone")}</button>
-    <button type="button" data-width="original">${tr("original")}</button>
-  </div>
-  <div class="mss-info"><span class="mss-size">${tr("generating")}</span><span class="mss-note"></span></div>
-  <div class="mss-preview"></div>
-  <div class="mss-actions">
-    <button type="button" class="menu_button mss-zip" hidden><i class="fa-solid fa-file-zipper"></i>${tr("zip")}</button>
-    <div class="menu_button mss-save"><i class="fa-solid fa-download"></i>${tr("save")}</div>
-    <div class="menu_button mss-copy"><i class="fa-solid fa-copy"></i>${tr("copy")}</div>
-    <div class="menu_button mss-share" hidden><i class="fa-solid fa-share-nodes"></i>${tr("share")}</div>
-    <div class="menu_button mss-close"><i class="fa-solid fa-xmark"></i>${tr("close")}</div>
-  </div>
+<div class="mss-dialog" role="dialog" aria-modal="true" aria-label="${tr("saveAsImage")}">
+  <section class="mss-stage" aria-label="${tr("preview")}">
+    <span class="mss-preview-label">${tr("preview")}</span>
+    <span class="mss-size" role="status">${tr("generating")}</span>
+    <button type="button" class="mss-back"><span aria-hidden="true">←</span> ${choice.back}</button>
+    ${close}
+    <div class="mss-preview" tabindex="0" aria-label="${tr("preview")}"></div>
+    <span class="mss-note" hidden></span>
+  </section>
+  <button type="button" class="mss-sheet-scrim" aria-label="${tr("collapse")}" tabindex="-1" hidden></button>
+  <section class="mss-panel" id="mss-export-panel" aria-label="${tr("proof")}">
+    <header class="mss-panel-head">
+      <h2 class="mss-proof-title">${tr("proof")}</h2>${close}
+      <h2 class="mss-options-title">${tr("options")}</h2>
+      <button type="button" class="mss-collapse">${tr("collapse")}</button>
+    </header>
+    <div class="mss-controls">
+      ${segments("format", Object.entries(FORMATS).map(([key, format]) => [key, format.label]))}
+      ${segments("scale", SCALES.map(n => [n, `${n}×`]))}
+      ${segments("background", backgrounds)}
+      <div class="mss-field mss-quality">
+        <label for="mss-quality-slider">${tr("quality")} <output for="mss-quality-slider"></output></label>
+        <input type="range" id="mss-quality-slider" min="50" max="100" step="5">
+      </div>
+      <div class="mss-field mss-width">
+        <label for="mss-width-slider">${tr("layoutWidth")} <output for="mss-width-slider"></output></label>
+        <input type="range" id="mss-width-slider" step="1">
+        <div class="mss-width-pills">
+          <button type="button" data-width="phone">${tr("phone")}</button>
+          <button type="button" data-width="original">${tr("original")}</button>
+        </div>
+      </div>
+      <div class="mss-switches">
+        ${switchRow("mss-auto-split", "autoSplit")}
+        <div class="mss-reading-options">
+          ${switchRow("mss-reading-toggle", "readingMode", 'aria-describedby="mss-reading-help"')}
+          <p id="mss-reading-help" class="mss-reading-help">${tr("readingHelp")}</p>
+          ${switchRow("mss-hide-dock", "hideDock", 'aria-describedby="mss-hide-dock-help"')}
+          <p id="mss-hide-dock-help" class="mss-reading-help">${tr("hideDockHelp")}</p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <footer class="mss-export-footer">
+    <div class="mss-summary-row">
+      <span class="mss-summary"></span>
+      <button type="button" class="mss-options" aria-controls="mss-export-panel" aria-expanded="false">${tr("options")}</button>
+    </div>
+    <div class="mss-actions">
+      <button type="button" class="mss-save mss-primary" disabled>${tr("save")}</button>
+      <button type="button" class="mss-open-pick-save" hidden>${tr("pickSave")}</button>
+      <button type="button" class="mss-zip" hidden>${tr("zip")}</button>
+    </div>
+  </footer>
 </div>`;
 }
 
 /**
  * @param previous 从预览回到选段时带回上次的选择
  * @param inline 边读边选：已勾好的段落，跳过选段窗口
- * @param pick 先开选段窗口；不传就按设置 pickFirst
+ * @param pick 由便捷条或预览显式进入选段窗口
  */
-async function openSnapshot(mes, previous = null, inline = null, pick = settings().pickFirst) {
-    const block = mes.querySelector(".mes_block");
+async function openSnapshot(mes, previous = null, inline = null, pick = false) {
+    const block = mes?.querySelector(".mes_block");
     if (!block || document.querySelector(".mss-overlay")) return;
-    const first = { checked: settings().pickFirst, set: (value) => saveSettings({ pickFirst: value }) };
-    const choice = inline?.choice
-        ?? (pick ? await chooseFragments(block, CHROME, locale, previous, reading, first) : wholeChoice(block, CHROME, locale));
-    if (!choice || !block.isConnected) return;
+    const selection = inline?.choice
+        ?? (pick ? await chooseFragments(block, CHROME, locale, previous) : wholeChoice(block, CHROME, locale));
+    if (!selection || !block.isConnected) return;
+    const choice = selection.returnToPreview ? previous ?? wholeChoice(block, CHROME, locale) : selection;
 
     const overlay = document.createElement("div");
     overlay.className = "mss-overlay";
-    overlay.innerHTML = dialogHtml(settings());
+    const priorFocus = document.activeElement;
+    overlay.innerHTML = dialogHtml(choice);
     document.body.append(overlay);
     const $ = (sel) => overlay.querySelector(sel);
+    const stage = $(".mss-stage");
+    const panel = $(".mss-panel");
+    const footer = $(".mss-export-footer");
+    const dialog = $(".mss-dialog");
     const preview = $(".mss-preview");
+    const narrow = matchMedia("(max-width: 768px)");
     const autoSplit = $(".mss-auto-split");
     autoSplit.checked = previous?.autoSplit ?? true;
-    autoSplit.onchange = () => queueRender(0);
-    const back = document.createElement("button");
-    back.type = "button";
-    back.className = "menu_button mss-back";
-    back.textContent = choice.back;
-    $(".mss-actions").prepend(back);
+    autoSplit.onchange = () => {
+        showSummary();
+        queueRender(0);
+    };
+    const readingToggle = $(".mss-reading-toggle");
+    $(".mss-reading-options").hidden = !reading;
+    readingToggle.checked = reading?.enabled ?? false;
+    readingToggle.onchange = () => reading?.toggle(readingToggle.checked);
+    const hideDock = $(".mss-hide-dock");
+    hideDock.checked = reading?.dockHidden ?? false;
+    hideDock.onchange = () => reading?.hideDock(hideDock.checked);
 
     const captures = new Map(); // 仅缓存当前宽度的克隆，避免拖动滑杆时积累画布
     const slider = $("#mss-width-slider");
@@ -553,9 +649,11 @@ async function openSnapshot(mes, previous = null, inline = null, pick = settings
         // 整楼截图总从原宽开始（所见即所得）；记住的宽度只给选段用，免得点过一次「手机阅读」后整楼都被悄悄重排。
         if (choice.parts && !widthBar.hidden && Number.isInteger(saved) && saved >= 320 && saved <= Number(slider.max)) layout = saved;
     } catch { /* 存储不可用时仅在当前窗口生效 */ }
+    if (selection.returnToPreview && previous) layout = previous.layout;
     function showWidth() {
         slider.value = layout || natural;
         $(".mss-width output").value = slider.value + " px";
+        showRangeFill(slider);
         phone.setAttribute("aria-pressed", String(layout === PHONE_WIDTH));
         original.setAttribute("aria-pressed", String(!layout));
     }
@@ -563,6 +661,7 @@ async function openSnapshot(mes, previous = null, inline = null, pick = settings
         if (layout === value) return;
         layout = value;
         showWidth();
+        showSummary();
         try {
             if (layout) localStorage.setItem(WIDTH_KEY, String(layout));
             else localStorage.removeItem(WIDTH_KEY);
@@ -573,23 +672,180 @@ async function openSnapshot(mes, previous = null, inline = null, pick = settings
     slider.oninput = () => setWidth(slider.valueAsNumber === natural ? 0 : slider.valueAsNumber);
     phone.onclick = () => setWidth(PHONE_WIDTH);
     original.onclick = () => setWidth(0);
-    let results = []; // 每张一项：{ blob, format, file, url, width, height, canvas }
+    const quality = $("#mss-quality-slider");
+    const saveButton = $(".mss-save");
+    const zipButton = $(".mss-zip");
+    const openPickerButton = $(".mss-open-pick-save");
+    const optionsButton = $(".mss-options");
+    const scrim = $(".mss-sheet-scrim");
+    let results = [];
     let busy = false;
     let pending = false;
+    let generated = false;
+    let saving = false;
+    let sheetOpen = false;
+    let picker = null;
+    let renderTimer = 0;
+
+    function showRangeFill(input) {
+        const span = Number(input.max) - Number(input.min);
+        const fill = span > 0 ? (input.valueAsNumber - Number(input.min)) / span : 0;
+        input.style.setProperty("--mss-fill", `${Math.max(0, Math.min(1, fill)) * 100}%`);
+    }
+
+    function showSummary(s = settings()) {
+        $(".mss-summary").textContent = [
+            FORMATS[s.format].label, `${s.scale}×`, `${layout || natural}px`,
+            tr(autoSplit.checked ? "autoSplit" : "autoSplitOff"),
+        ].join(" · ");
+    }
 
     const syncControls = () => {
         const s = settings();
         $(".mss-quality").hidden = !FORMATS[s.format].lossy;
-        $(".mss-quality span").textContent = s.quality;
-        // JPEG 没有透明通道：选项留着、置灰并说明，切回 PNG / WebP 时恢复之前选的底色。
-        const alpha = FORMATS[s.format].alpha;
-        const transparent = $('[data-k="background"] option[value="transparent"]');
-        transparent.disabled = !alpha;
-        transparent.textContent = alpha ? tr("bgTransparent") : tr("bgTransparentAlphaOnly");
-        $('[data-k="background"]').value = effectiveBackground(s);
+        quality.value = s.quality;
+        $(".mss-quality output").value = s.quality;
+        showRangeFill(quality);
+        const current = { ...s, background: effectiveBackground(s) };
+        for (const button of panel.querySelectorAll("[data-option]")) {
+            button.setAttribute("aria-pressed", String(button.value === String(current[button.dataset.option])));
+        }
+        const transparent = $('[data-option="background"][value="transparent"]');
+        transparent.disabled = !FORMATS[s.format].alpha;
+        transparent.title = tr(transparent.disabled ? "bgTransparentAlphaOnly" : "bgTransparent");
+        showSummary(s);
     };
 
     const release = (list) => { for (const r of list) URL.revokeObjectURL(r.url); };
+
+    function syncActions() {
+        const multiple = results.length > 1;
+        saveButton.disabled = zipButton.disabled = openPickerButton.disabled = !results.length || busy || !!renderTimer || saving;
+        zipButton.hidden = narrow.matches || !multiple;
+        openPickerButton.hidden = !narrow.matches || !multiple;
+        if (!saving) saveButton.textContent = tr(narrow.matches && multiple ? "saveAll" : "save");
+    }
+
+    function syncLayers() {
+        panel.inert = !!picker || (narrow.matches && !sheetOpen);
+        stage.inert = footer.inert = !!picker || sheetOpen;
+        $(".mss-controls").inert = saving;
+    }
+
+    function setSheet(open, focus = true) {
+        sheetOpen = open;
+        dialog.classList.toggle("mss-sheet-open", open);
+        optionsButton.setAttribute("aria-expanded", String(open));
+        scrim.hidden = !open;
+        syncLayers();
+        if (focus) (open ? $(".mss-collapse") : optionsButton).focus({ preventScroll: true });
+    }
+
+    function closePicker() {
+        picker.remove();
+        picker = null;
+        syncLayers();
+        const target = openPickerButton.disabled || openPickerButton.hidden ? $(".mss-back") : openPickerButton;
+        target.focus({ preventScroll: true });
+    }
+
+    function openSavePicker() {
+        const batch = results;
+        const picked = new Set(batch.keys());
+        picker = document.createElement("section");
+        picker.className = "mss-pick-save";
+        picker.setAttribute("role", "dialog");
+        picker.setAttribute("aria-modal", "true");
+        picker.setAttribute("aria-labelledby", "mss-pick-save-title");
+        picker.innerHTML = `
+          <header class="mss-pick-save-head">
+            <h2 id="mss-pick-save-title">${tr("pickTitle")}</h2>
+            <button type="button" class="mss-round mss-pick-save-close" aria-label="${tr("close")}">×</button>
+            <span class="mss-pick-save-count" role="status"></span>
+            <div class="mss-pick-save-tools">
+              <button type="button" data-save-pick="all">${tr("selectAll")}</button>
+              <button type="button" data-save-pick="clear">${tr("clear")}</button>
+            </div>
+          </header>
+          <div class="mss-pick-save-grid" role="group" aria-labelledby="mss-pick-save-title"></div>
+          <footer class="mss-pick-save-foot">
+            <p class="mss-pick-save-order"></p>
+            <div class="mss-pick-save-actions">
+              <button type="button" class="mss-pick-save-back">${tr("back")}</button>
+              <button type="button" class="mss-pick-save-confirm mss-primary"></button>
+            </div>
+          </footer>`;
+        const surface = picker;
+        const grid = surface.querySelector(".mss-pick-save-grid");
+        const confirm = surface.querySelector(".mss-pick-save-confirm");
+        const cards = batch.map((r, index) => {
+            const card = document.createElement("button");
+            card.type = "button";
+            card.className = "mss-save-card";
+            card.setAttribute("aria-label", tr("imageNumber", { number: index + 1 }));
+            card.innerHTML = '<img alt="" loading="lazy"><span class="mss-save-card-number" aria-hidden="true"></span><span class="mss-save-card-check" aria-hidden="true"></span>';
+            card.querySelector("img").src = r.url;
+            card.querySelector(".mss-save-card-number").textContent = index + 1;
+            card.onclick = () => {
+                if (picked.has(index)) picked.delete(index);
+                else picked.add(index);
+                update();
+            };
+            return card;
+        });
+        grid.append(...cards);
+        function update() {
+            const order = cards.flatMap((card, index) => {
+                const checked = picked.has(index);
+                card.setAttribute("aria-pressed", String(checked));
+                return checked ? [index + 1] : [];
+            });
+            surface.querySelector(".mss-pick-save-count").textContent = tr("pickCount", { count: order.length, total: batch.length });
+            surface.querySelector(".mss-pick-save-order").textContent = order.length
+                ? tr("saveOrder", { numbers: order.join(tr("orderSeparator")) }) : tr("pickEmpty");
+            confirm.disabled = !order.length;
+            confirm.textContent = tr("saveSelected", { count: order.length });
+        }
+        surface.querySelector('[data-save-pick="all"]').onclick = () => {
+            for (const index of batch.keys()) picked.add(index);
+            update();
+        };
+        surface.querySelector('[data-save-pick="clear"]').onclick = () => { picked.clear(); update(); };
+        const dismiss = surface.querySelector(".mss-pick-save-close");
+        dismiss.onclick = surface.querySelector(".mss-pick-save-back").onclick = closePicker;
+        confirm.onclick = async () => {
+            if (saving || !picked.size) return;
+            grid.inert = surface.querySelector(".mss-pick-save-tools").inert = confirm.disabled = true;
+            try {
+                await saveInOrder(batch.filter((_, index) => picked.has(index)), confirm);
+            } finally {
+                if (picker === surface) closePicker();
+            }
+        };
+        dialog.append(surface);
+        update();
+        syncLayers();
+        dismiss.focus({ preventScroll: true });
+    }
+
+    async function saveInOrder(batch, button) {
+        saving = true;
+        syncActions();
+        syncLayers();
+        try {
+            for (const [index, { file }] of batch.entries()) {
+                if (index) await new Promise(resolve => setTimeout(resolve, 500));
+                button.textContent = tr("saving", { current: index + 1, total: batch.length });
+                download(file, file.name);
+            }
+        } catch (error) {
+            globalThis.toastr?.error(String(error?.message || error));
+        } finally {
+            saving = false;
+            syncLayers();
+            syncActions();
+        }
+    }
 
     /** 按当前设置出全部分张。发现浏览器没画全就降单张上限重来，最多降到 MIN_SIDE。 */
     async function produce(s, notes) {
@@ -625,6 +881,7 @@ async function openSnapshot(mes, previous = null, inline = null, pick = settings
             if (cap.slicedFor !== boundaries) { cap.kept.clear(); cap.slicedFor = boundaries; }
             const keep = cap.view.width * cap.view.height * k * k <= KEEP_PIXELS;
             const made = [];
+            const baseTime = Date.now();
             let retry = false;
             for (let i = 0; i < slices.length; i++) {
                 if (!overlay.isConnected || pending || renderTimer) return null;
@@ -647,14 +904,14 @@ async function openSnapshot(mes, previous = null, inline = null, pick = settings
                 const encoded = await encode(composed.canvas, s.format, s.quality);
                 if (encoded.note) notes.encoder = encoded.note;
                 const ext = FORMATS[encoded.format].ext;
-                const file = new File([encoded.blob], fileName(mes, ext, i + 1, slices.length), { type: encoded.blob.type });
-                made.push({
-                    blob: encoded.blob, format: encoded.format, file,
-                    width: composed.canvas.width, height: composed.canvas.height,
-                    // 只有一张时留着画布，复制要用它转 PNG；多张时不留，省内存。
-                    canvas: slices.length === 1 ? composed.canvas : null,
+                const file = new File([encoded.blob], fileName(mes, ext, i + 1, slices.length), {
+                    type: encoded.blob.type, lastModified: baseTime + i * 1000,
                 });
-                if (slices.length > 1) composed.canvas.width = 0;
+                made.push({
+                    format: encoded.format, file,
+                    width: composed.canvas.width, height: composed.canvas.height,
+                });
+                composed.canvas.width = 0;
                 if (!keep) raw.width = 0;
             }
             if (!retry) return { made, k, slices };
@@ -674,15 +931,27 @@ async function openSnapshot(mes, previous = null, inline = null, pick = settings
             const { made, k, slices } = output;
             release(results);
             results = made;
-            preview.replaceChildren(...made.map((r) => {
+            preview.dataset.bg = effectiveBackground(s);
+            const digits = Math.max(2, String(made.length).length);
+            preview.replaceChildren(...made.map((r, index) => {
+                const page = document.createElement("figure");
+                page.className = "mss-page";
+                page.style.width = `${r.width / k}px`;
+                if (made.length > 1) {
+                    const number = document.createElement("figcaption");
+                    number.textContent = `${String(index + 1).padStart(digits, "0")} / ${String(made.length).padStart(digits, "0")}`;
+                    page.append(number);
+                }
                 const img = document.createElement("img");
                 img.alt = img.title = r.file.name;
-                img.src = r.url = URL.createObjectURL(r.blob);
-                img.style.width = `${r.width / k}px`;
-                return img;
+                img.width = r.width;
+                img.height = r.height;
+                img.src = r.url = URL.createObjectURL(r.file);
+                page.append(img);
+                return page;
             }));
             const label = FORMATS[made[0].format].label;
-            const bytes = made.reduce((sum, r) => sum + r.blob.size, 0);
+            const bytes = made.reduce((sum, r) => sum + r.file.size, 0);
             $(".mss-size").textContent = made.length === 1
                 ? `${made[0].width}×${made[0].height} · ${label} · ${kb(bytes)}`
                 : [tr("pieces", { count: made.length }), tr("widthPx", { width: made[0].width }), label, tr("total", { size: kb(bytes) })].join(" · ");
@@ -692,104 +961,123 @@ async function openSnapshot(mes, previous = null, inline = null, pick = settings
             }
             if (slices.length > 1) list.push(tr("split"));
             list.push(...Object.values(notes));
-            $(".mss-note").textContent = list.join(tr("noteSeparator"));
-            // 剪贴板一次只收一张图：分了张就不提供复制。
-            $(".mss-copy").hidden = made.length > 1;
-            $(".mss-zip").hidden = made.length < 2;
-            $(".mss-copy").title = canCopy(made[0].blob.type) ? tr("copyAs", { format: label }) : tr("copyAsPng", { format: label });
-            $(".mss-share").hidden = !navigator.canShare?.({ files: made.map((r) => r.file) });
+            showNote(list.join(tr("noteSeparator")));
+            generated = true;
         } catch (err) {
             console.error("[message-snapshot]", err);
             release(results);
             results = [];
             preview.replaceChildren();
             $(".mss-size").textContent = tr("failed");
-            $(".mss-note").textContent = String(err?.message || err);
+            showNote(String(err?.message || err));
         } finally {
             busy = false;
             if (!renderTimer) overlay.classList.remove("mss-busy");
+            syncActions();
             if (pending) { pending = false; render(); }
         }
+    }
+
+    function showNote(text) {
+        const note = $(".mss-note");
+        note.textContent = text;
+        note.hidden = !text;
     }
 
     function close(reselect = false) {
         clearTimeout(renderTimer);
         pending = false;
-        if (inline && !reselect && results.length) inline.clear();
+        if (inline && !reselect && generated) inline.done?.();
         release(results);
         results = [];
         captures.clear();
         overlay.remove();
-        document.removeEventListener("keydown", onKey);
+        document.removeEventListener("keydown", onKey, true);
+        if (narrow.removeEventListener) narrow.removeEventListener("change", onViewport);
+        else narrow.removeListener?.(onViewport);
+        priorFocus?.focus({ preventScroll: true });
     }
-    const onKey = (e) => { if (e.key === "Escape") close(); };
-    document.addEventListener("keydown", onKey);
+    function onKey(event) {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.repeat) return;
+        if (picker) closePicker();
+        else if (sheetOpen) setSheet(false);
+        else close();
+    }
+    function onViewport() {
+        if (narrow.matches) panel.after(footer);
+        else panel.append(footer);
+        if (!narrow.matches && picker) closePicker();
+        if (!narrow.matches && sheetOpen) setSheet(false, false);
+        syncLayers();
+        syncActions();
+    }
+    document.addEventListener("keydown", onKey, true);
+    if (narrow.addEventListener) narrow.addEventListener("change", onViewport);
+    else narrow.addListener?.(onViewport);
 
-    let renderTimer = 0;
     function queueRender(delay) {
         clearTimeout(renderTimer);
         pending = false;
         overlay.classList.add("mss-busy");
         $(".mss-size").textContent = tr("generating");
         renderTimer = setTimeout(() => { renderTimer = 0; render(); }, delay);
+        syncActions();
     }
-    overlay.addEventListener("input", (e) => {
-        const k = e.target.dataset?.k;
-        if (!k) return;
-        const value = k === "scale" || k === "quality" ? Number(e.target.value) : e.target.value;
-        saveSettings({ [k]: value });
+    quality.oninput = () => {
+        saveSettings({ quality: quality.valueAsNumber });
         syncControls();
-        queueRender(k === "quality" ? 200 : 0);
-    });
+        queueRender(200);
+    };
 
     overlay.addEventListener("click", async (e) => {
+        if (e.target.closest(".mss-pick-save")) return;
         if (e.target === overlay || e.target.closest(".mss-close")) return close();
-        if (e.target.closest(".mss-back") && !busy) {
-            close(true);
-            if (inline) return;
-            return openSnapshot(mes, { ...choice, autoSplit: autoSplit.checked }, null, true);
+        if (e.target.closest(".mss-options")) return setSheet(true);
+        if (e.target.closest(".mss-collapse, .mss-sheet-scrim")) return setSheet(false);
+        const option = e.target.closest("[data-option]");
+        if (option && !option.disabled && option.getAttribute("aria-pressed") !== "true") {
+            const key = option.dataset.option;
+            saveSettings({ [key]: key === "scale" ? Number(option.value) : option.value });
+            syncControls();
+            return queueRender(0);
         }
-        if (!results.length || busy || renderTimer) return;
-        if (e.target.closest(".mss-zip")) {
+        if (e.target.closest(".mss-back") && !saving) {
+            close(true);
+            if (inline) return inline.reveal?.();
+            return openSnapshot(mes, { ...choice, autoSplit: autoSplit.checked, layout }, null, true);
+        }
+        if (!results.length || busy || renderTimer || saving) return;
+        if (e.target.closest(".mss-open-pick-save") && !openPickerButton.hidden) {
+            openSavePicker();
+        } else if (e.target.closest(".mss-save")) {
+            await saveInOrder(results, saveButton);
+        } else if (e.target.closest(".mss-zip") && !zipButton.hidden) {
             const batch = results;
-            const button = $(".mss-zip");
-            button.disabled = true;
+            saving = true;
+            syncActions();
+            syncLayers();
             try {
                 if (!window.JSZip) await import("../../../../lib/jszip.min.js");
                 const zip = new window.JSZip();
-                for (const r of batch) zip.file(r.file.name, r.blob);
+                for (const r of batch) zip.file(r.file.name, r.file);
                 const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
                 download(blob, fileName(mes, "zip"));
             } catch (err) {
-                toastr.error(String(err?.message || err));
+                globalThis.toastr?.error(String(err?.message || err));
             } finally {
-                button.disabled = false;
-            }
-        } else if (e.target.closest(".mss-save")) {
-            // 多张逐个下载；浏览器第一次可能问一句是否允许下载多个文件。
-            for (const [i, r] of results.entries()) {
-                if (i) await new Promise((ok) => setTimeout(ok, 400));
-                download(r.blob, r.file.name);
-            }
-        } else if (e.target.closest(".mss-copy")) {
-            try {
-                const r = results[0];
-                const blob = canCopy(r.blob.type) ? r.blob : await toBlob(r.canvas, "image/png");
-                await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
-                toastr.success(tr("copied"));
-            } catch (err) {
-                toastr.error(tr("copyFailed", { error: err?.message || err }));
-            }
-        } else if (e.target.closest(".mss-share")) {
-            try {
-                await navigator.share({ files: results.map((r) => r.file) });
-            } catch (err) {
-                if (err?.name !== "AbortError") toastr.error(tr("shareFailed", { error: err?.message || err }));
+                saving = false;
+                syncLayers();
+                syncActions();
             }
         }
     });
 
     syncControls();
+    onViewport();
+    $(".mss-back").focus({ preventScroll: true });
     render();
 }
 
