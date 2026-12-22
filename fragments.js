@@ -9,14 +9,13 @@ const labels = {
         generate: "生成图片",
         count: "已选 % 处",
         back: "重新选段",
+        returnLabel: "返回",
         close: "关闭",
         image: "图片",
         embedded: "嵌入内容",
         empty: "没有可单选的内容，可直接截整楼。",
         stale: "楼层内容已变化，请重新选择。",
-        reading: "边读边选（最新回复）",
         pick: "选段",
-        pickFirst: "点相机时先选段",
     },
     tw: {
         title: "選擇截圖內容",
@@ -27,14 +26,13 @@ const labels = {
         generate: "產生圖片",
         count: "已選 % 處",
         back: "重新選段",
+        returnLabel: "返回",
         close: "關閉",
         image: "圖片",
         embedded: "嵌入內容",
         empty: "沒有可單選的內容，可直接截整樓。",
         stale: "樓層內容已變更，請重新選擇。",
-        reading: "邊讀邊選（最新回覆）",
         pick: "選段",
-        pickFirst: "點相機時先選段",
     },
     en: {
         title: "Choose excerpts",
@@ -45,14 +43,13 @@ const labels = {
         generate: "Generate",
         count: "% selected",
         back: "Reselect",
+        returnLabel: "Back",
         close: "Close",
         image: "Image",
         embedded: "Embedded content",
         empty: "No excerpts available. Use Full message.",
         stale: "Message changed. Please reselect.",
-        reading: "Select in chat (latest reply)",
         pick: "Excerpts",
-        pickFirst: "Open this first from the camera",
     },
 };
 
@@ -161,13 +158,13 @@ export function wholeChoice(block, chrome, locale) {
     return { rows, parts:false, scroll:0, back:words.pick, stale:words.stale };
 }
 
-export function chooseFragments(block, chrome, locale, previous, reading, first) {
+export function chooseFragments(block, chrome, locale, previous) {
     const words = labels[locale];
-    const { title, hint, add, clear, full, generate, count, back, close } = words;
+    const { title, hint, add, clear, full, generate, count, back, returnLabel, close } = words;
     const rows = readRows(block, chrome, words);
     const same = previous && previous.rows.length === rows.length &&
         rows.every((row,i) => previous.rows[i].text === row.text && previous.rows[i].media === row.media);
-    for (const [i,row] of rows.entries()) row.picks = same ? previous.rows[i].picks : [];
+    for (const [i,row] of rows.entries()) row.picks = same ? [...previous.rows[i].picks] : [];
     const overlay = document.createElement("div");
     overlay.className = "mss-overlay";
     overlay.innerHTML = `
@@ -182,31 +179,13 @@ export function chooseFragments(block, chrome, locale, previous, reading, first)
           <button type="button" data-act="add">${add}</button>
         </div>
         <div class="mss-pick-footer">
+          <button type="button" data-act="back">${returnLabel}</button>
           <button type="button" data-act="full">${full}</button>
           <button type="button" data-act="generate">${generate}</button>
         </div>
       </div>`;
     const find = sel => overlay.querySelector(sel);
     const list = find(".mss-pick-list");
-    if (reading) {
-        const label = document.createElement("label");
-        const toggle = document.createElement("input");
-        toggle.type = "checkbox";
-        toggle.checked = reading.enabled;
-        toggle.onchange = () => reading.toggle(toggle.checked);
-        label.append(toggle, words.reading);
-        find(".mss-pick-tools").append(label);
-    }
-    if (first) {
-        // Global: lets people who mostly share excerpts skip the full-message preview.
-        const label = document.createElement("label");
-        const toggle = document.createElement("input");
-        toggle.type = "checkbox";
-        toggle.checked = first.checked;
-        toggle.onchange = () => first.set(toggle.checked);
-        label.append(toggle, words.pickFirst);
-        find(".mss-pick-tools").append(label);
-    }
     const action = name => find('[data-act="'+name+'"]');
     const priorFocus = document.activeElement;
     const views = rows.map((row,i) => {
@@ -333,6 +312,7 @@ export function chooseFragments(block, chrome, locale, previous, reading, first)
         overlay.onclick = e => {
             const act = e.target.closest("[data-act]")?.dataset.act;
             if (e.target === overlay || act === "close") return finish(null);
+            if (act === "back") return finish({ returnToPreview:true });
             if (act === "clear") {
                 rows.forEach((row,i) => {row.picks = []; repaint(i);});
                 resetRange();
@@ -363,6 +343,51 @@ function copyStyle(from, to, properties) {
     to.style.webkitTextFillColor = css.color;
 }
 const boxStyle = ["background-color","padding","border-top","border-left","border-bottom","border-right","border-radius"];
+const isClearColor = (color) => !color || color === "transparent" || color === "rgba(0, 0, 0, 0)";
+
+/**
+ * Normalize asymmetrical horizontal padding (and optional margin) introduced by SillyTavern's
+ * swipe-button reservation so exported text sits strictly centered inside the snapshot frame.
+ * Returns a restore function for live DOM elements.
+ */
+export function symmetrizeHorizontalSpace(source, target = source, { includeMargin = false } = {}) {
+    const cs = getComputedStyle(source);
+    const saved = [];
+    const setProp = (prop, value) => {
+        saved.push([prop, target.style.getPropertyValue(prop), target.style.getPropertyPriority(prop)]);
+        target.style.setProperty(prop, value, "important");
+    };
+    const pl = parseFloat(cs.paddingLeft) || 0;
+    const pr = parseFloat(cs.paddingRight) || 0;
+    const hasBox = !isClearColor(cs.backgroundColor)
+        || (parseFloat(cs.borderLeftWidth) || 0) > 0
+        || (parseFloat(cs.borderRightWidth) || 0) > 0;
+    if (!hasBox) {
+        if (pl > 0 || pr > 0) {
+            setProp("padding-left", "0px");
+            setProp("padding-right", "0px");
+        }
+    } else if (Math.abs(pl - pr) > 0.5) {
+        const pad = `${Math.round((pl + pr) / 2)}px`;
+        setProp("padding-left", pad);
+        setProp("padding-right", pad);
+    }
+    if (includeMargin) {
+        const ml = parseFloat(cs.marginLeft) || 0;
+        const mr = parseFloat(cs.marginRight) || 0;
+        if (Math.abs(ml - mr) > 0.5) {
+            const margin = hasBox ? `${Math.round((ml + mr) / 2)}px` : "0px";
+            setProp("margin-left", margin);
+            setProp("margin-right", margin);
+        }
+    }
+    return () => {
+        for (const [prop, value, priority] of saved) {
+            if (value) target.style.setProperty(prop, value, priority);
+            else target.style.removeProperty(prop);
+        }
+    };
+}
 
 export async function renderFragments(block, choice, k, capture, snapMedia, width = block.offsetWidth) {
     const host = document.createElement("div");
@@ -382,6 +407,7 @@ export async function renderFragments(block, choice, k, capture, snapMedia, widt
         else if (ws === "pre") to.style.whiteSpace = "pre-wrap";
     };
     copy(block,page,[...typography,...boxStyle]);
+    symmetrizeHorizontalSpace(block, page, { includeMargin: false });
     Object.assign(page.style, { boxSizing:"border-box",width:width+"px",display:"flow-root",overflowWrap:"anywhere" });
     if (reflow) {
         const wrap = document.createElement("style");
@@ -394,6 +420,10 @@ export async function renderFragments(block, choice, k, capture, snapMedia, widt
         if (!node || !block.contains(node)) throw new Error(choice.stale);
         const el = document.createElement("div");
         copy(node,el,[...typography,...boxStyle,"margin"]);
+        if (node.matches?.(".mes_text")) {
+            el.dataset.mssText = "1";
+            symmetrizeHorizontalSpace(node, el, { includeMargin: true });
+        }
         parent(node.parentElement).append(el);
         groups.set(node,el);
         return el;
@@ -417,6 +447,7 @@ export async function renderFragments(block, choice, k, capture, snapMedia, widt
             line.style.webkitTextFillColor = "inherit";
             line.style.overflowWrap = "anywhere";
             line.style.textIndent = getComputedStyle(owner).textIndent;
+            if (owner.closest?.("q")) line.dataset.mssQuote = "1";
             for (const {source,text,start} of runs) {
                 const slice = text.slice(Math.max(0,a-start),Math.max(0,b-start));
                 if (!slice) continue;
@@ -424,6 +455,7 @@ export async function renderFragments(block, choice, k, capture, snapMedia, widt
                 if (source === owner) { line.append(slice); continue; }
                 const span = document.createElement("span");
                 copy(source,span,[...typography,...boxStyle,"vertical-align"]);
+                if (source.closest?.("q")) span.dataset.mssQuote = "1";
                 span.textContent = slice;
                 line.append(span);
             }

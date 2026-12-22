@@ -2,15 +2,24 @@
 
 给维护者看的：怎么截、为什么这么截、踩过的坑、还没验证的。使用说明在仓库根的 README。
 
+[English development notes](#english-development-notes)
+
 ## 结构
 
-- `index.js`：按钮注入、截图、合成、编码、弹窗、界面文字。
+- `index.js` 负责按钮注入、截图、合成、编码、预览、界面文字和下载。
 - `fragments.js` 负责读取可见段落、划选区间和选段重排。整楼原宽沿用原截取路径，其他情况在临时 Shadow DOM 中用文本节点和计算样式重建内容，媒体单独绘制。截图结束移除临时节点。
-- `reading.js` 在开启边读边选时监听最新回复，把勾选层放在 `.mes_block` 外。相机与清空按钮优先使用重写工具栏，没有时使用 `#leftSendForm`。只在当前页面保留勾选状态。
+- `reading.js` 在开启边读边选时监听最新回复，把勾选层放在 `.mes_block` 外。无边框便捷条挂在 `#send_form` 上方，内有相机、全选、橡皮擦和提示。只在当前页面保留勾选状态。
 - `slices.js`：长楼分张的坐标计算（量行缝、定切点），不碰画布。
-- `style.css`：弹窗样式，颜色全用酒馆主题变量（`--SmartTheme*`）。
+- `style.css` 用酒馆主题变量（`--SmartTheme*`）调和暮光画廊的暗房底色、发丝线和月白按钮。P1 选段与导出弹窗共用视觉变量。
 - `lib/snapdom.mjs`：[snapdom](https://github.com/zumerlab/snapdom) 3.3.4 的 ESM 构建，原样放进仓库，不走 CDN；许可证在 `lib/LICENSE-snapdom`。
 - `docs/snap-proto.js`：最早的控制台原型，留作对照。
+
+## 预览、便捷条和保存
+
+- 楼层相机直接出整楼预览。P1 从预览的「选段」进入，或由没有勾选段落时的便捷条相机进入。P1「返回」恢复进入时的选区、自动分图状态和排版宽度。直接进入 P1 时，「返回」打开整楼预览。
+- 桌面端使用双栏。宽度不超过 768px 时改为全画幅预览，复用控制栏作为「功能和参数」底部抽屉。弹窗遮罩显式声明全视口尺寸（`100vw/100vh` 与 `100dvw/100dvh`）以兼容把 `body` 放在 `transform` 零高度 `html` 下的移动壳 App，并从顶部保底安全区（`max(60px, env(safe-area-inset-top) + 16px)`）下方以圆角卡片展开，避开水滴屏、挖孔屏与灵动岛。有效底色为透明时才在预览展台显示淡棋盘格。分图编号在图片上方独立排版。
+- `messageSnapshot.reading` 和 `messageSnapshot.hideDock` 各自在当前浏览器的 `localStorage` 里保存，缺省均为关闭。切换两者不会重新生成预览。勾选框固定在正文左侧，窄边距下自动微缩防压字；全选会同步重算当前最新回复的勾选框位置，再勾选所有可选段落，保留勾选框的显隐状态。
+- 每批分图按原图索引命名，`File.lastModified` 按完整分图索引递增，每张相差 1 秒。手机「逐张存」的缩略图复用结果对象 URL。勾选集合只记录索引，保存时遍历原结果按序取出勾选项。逐张和全部保存共用同一下载队列，间隔 500 毫秒并显示进度。ZIP 只在桌面多图预览中提供。
 
 ## 截取
 
@@ -31,7 +40,6 @@ snapdom 出透明底原图，按倍率缓存（换格式、质量、底色只重
 
 - 单张画布上限：Safari / iOS 1600 万像素、单边 16000；安卓 3200 万像素、单边 16000（猜的起点，见下面「分张」的自检）；桌面 1.2 亿像素、单边 32000。高度超限优先分张，没有安全切点时降倍率重试。
 - `toBlob` 遇到不会编码的格式会悄悄给 PNG（Safari 的 WebP），按 `blob.type` 认出来，换成 PNG（要透明时）或 JPEG 并提示。
-- 剪贴板：Chrome 的 `ClipboardItem.supports` 对 `image/jpeg`、`image/webp` 都是 false，只能写 PNG；复制前先问 `supports`，哪天支持了就直接复制当前格式。
 
 ## 倍率
 
@@ -50,16 +58,17 @@ snapdom 的 `dpr` 默认取 `devicePixelRatio`，0.3.0 没传，于是手机上�
 
 ## 选段与分图回归检查
 
-- 用 Node.js 22.7+ 在仓库根目录运行 `node --test tests/slices.test.mjs`，检查分图覆盖范围、行间切点及无法分割的大块内容。
+- 用 Node.js 22.7+ 在仓库根目录运行 `node --test`，覆盖分图规划和真实 Chromium 界面。浏览器不在常见安装路径时用 `CHROME_BIN` 指定。已隔离的测试环境中如果 Chromium 自身的沙箱无法启动，可为当前命令设置 `MSS_CHROME_NO_SANDBOX=1`。
+- Chromium 用例覆盖桌面参数切换、背景、边读边选及便捷条，以及手机抽屉、缩略图勾选和顺序保存。测试在浏览器的下载入口记录触发顺序、时间间隔与 `File.lastModified`。
 - 用含引文、换行、折叠块和图片的消息勾选第一、第三段，追加半句，确认预览中没有第二段或折叠的正文。返回后重新选择整楼和原宽，核对原布局。
-- 开启边读边选，关闭弹窗，滚到最新回复中间，勾选两段并预览。检查重新选段、清空和关闭后的勾选状态及滚动位置。分别测试原生输入框和重写工具栏。
-- 手机阅读宽度下用长文生成多张 PNG，核对切点、顺序和 ZIP 文件名。关闭自动分图后对照整图检查是否重复或遗漏。
+- 开启边读边选，关闭弹窗，滚到最新回复中间，勾选两段并预览。检查重新选段、清空和关闭后的勾选状态、聊天滚动位置及输入框上方工具条的位置。
+- 手机宽度下用长文生成多张 PNG，核对切点和顺序。关闭自动分图后对照整图检查是否重复或遗漏。
 
 ## 界面文字
 
 自带三份字典（en / zh-cn / zh-tw），按 `getCurrentLocale()` 选：`zh` 开头里带 tw / hk / mo / hant 的用繁体，其余中文用简体，别的语言用英文。
 
-不用酒馆的 `addLocaleData`：它拿英文原句当键，且不许覆盖已有条目（`if (!Object.hasOwn(localeData, key))`），"Save"、"Copy"、"Format" 这类词酒馆自己的中文翻译里早就有，会被酒馆的译法顶掉。
+字典独立于酒馆的 `addLocaleData`，因为同名条目会保留酒馆已有的译法。
 
 加字符串时三份字典都要加，键和 `{占位}` 要一致。
 
@@ -97,11 +106,19 @@ JPEG 80 与 WebP 80 在 2× 下放大对比，文字边缘都干净。
 
 ## 未验证
 
-- iPad / Safari：分张、foreignObject 首次绘制图片空白、WebP 回退、分享存相册。
+- iPad / Safari：分张、foreignObject 首次绘制图片空白、WebP 回退。
 - 安卓 WebView（柏宝阁）：分张与自检只在桌面无头 Chrome 里用「高于 N 像素的部分清空」模拟过；真机上的上限是多少、`crop` 分段是否真能画全，都没验证。
-- 多张保存在各平台的表现（连续下载是否被拦）、多文件分享。
-- 中文界面（只在本地核对了语言选择和字典键）。
+- 各平台的实际多文件下载许可、下载目录和移动端保存体验。
+- 实际酒馆主题中的显示与交互。自动化使用独立聊天夹具和 Chromium 手机视口。
 - 聊天专属背景 `#bg_custom`、视频壁纸。
 - 消息里的外链图片（CORS）。
 - bubble / document 聊天样式。
 - 内部滚动区（`max-height` + `overflow`）。
+
+## English development notes
+
+- Desktop uses a two-column preview. At 768px and below, the same settings move into the **Options** sheet, while `.mss-overlay` declares explicit `100dvw`/`100dvh` dimensions (for mobile WebViews with transformed zero-height `html`) and clears top cutouts/Dynamic Island with a `60px` minimum top safe area. The preview shows the checkerboard only for an effective transparent background. Split-page captions sit above the images. The excerpt picker shares the Gallery Editorial theme.
+- The message camera opens the full preview. The quick-bar camera opens the excerpt picker when no paragraphs are checked. **Back** in the picker restores the previous preview and settings, or opens the full preview if the picker was opened directly.
+- Checkboxes always stay on the left gutter (scaling down smoothly on tight mobile gutters). **Select in chat** and **Hide bottom quick bar** persist independently in `localStorage` and leave the current preview image intact. Select-all refreshes the available paragraph marks synchronously and preserves checkbox visibility.
+- Every result is a numbered `File` with a `lastModified` value 1 second later than the previous image. The mobile picker reuses the preview URLs and uses the original result order for the download queue. The queue triggers each download 500 ms apart and shows progress. ZIP is available on desktop when there are multiple images.
+- Run `node --test` with Node.js 22.7+ and Chromium. Set `CHROME_BIN` for a nonstandard install. The tests cover slicing, preview controls, touch input, dock state, the mobile sheet and the order of download triggers. Device-specific download permissions and behavior require verification on those devices.
