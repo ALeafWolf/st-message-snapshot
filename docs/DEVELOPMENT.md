@@ -36,6 +36,16 @@ snapdom 出透明底原图，按倍率缓存（换格式、质量、底色只重
 - **壁纸**：屏幕上的叠法是 body 底色（画布传播，在壁纸下面）→ `#bg1` 上的壁纸 → 楼层祖先底色 → 楼层自己的半透明底色。酒馆的壁纸模糊是 `#bg1` 元素自身的 `filter: blur(3px)`，不是 backdrop-filter，所以能在画布上照原样复现：读壁纸元素的 `filter`，px 值乘倍率后给 `ctx.filter`；四周多铺两倍模糊半径，免得边缘把透明吸进来发暗。`#bg_custom`（聊天专属背景）优先，视频取当前帧，按 `background-size`（cover / contain）和 `background-position`（百分比；px 取居中）铺满整张图。
 - **透明**：不垫底。JPEG 下不可选（选项置灰，设置里仍记着，切回 PNG / WebP 恢复）。
 
+## 模版配色与打码
+
+- 模版有两条配色路径。`isPlainProse()` 判定为纯文字时只截一次色度图，换模版在画布上染色。有底色、阴影、媒体、控件或彩色 emoji 时，色度图会把它们一起染成文字色，所以改走 `applyTemplateTheme()`，换模版要重截。
+- `applyTemplateTheme()` 不改自带底色的面板里的文字：`markPanels()` 在截取期间给不透明度 0.5 以上的元素加 `data-mss-panel`，截完移除。底色更淡的面板照样换成模版文字色。
+- 打码在截取期间把名字换成固定宽度的占位，包括同源 iframe。SVG 文字里放不了 HTML，直接换成 `✦ ✦ ✦`。文件名里的名字换成 `User`。
+- 打码块只画占位看得见的部分，按滚动容器和 iframe 视口裁切。重排时表格、iframe 先单独画成画布，打码块位置按比例记在 `canvas.mssMasks` 上。
+- 占位在页面上时，边读边选不重算勾选框，否则换掉的文本节点会让勾选丢失。
+- 角色改名会换头像文件名，`CHARACTER_RENAMED` 时把「仅当前角色」的称呼移到新键。
+- 打不到的：被行内标签拆开的名字、图片里的字、伪元素文字。
+
 ## 编码与平台限制
 
 - 单张画布上限：Safari / iOS 1600 万像素、单边 16000；安卓 3200 万像素、单边 16000（猜的起点，见下面「分张」的自检）；桌面 1.2 亿像素、单边 32000。高度超限优先分张，没有安全切点时降倍率重试。
@@ -121,4 +131,6 @@ JPEG 80 与 WebP 80 在 2× 下放大对比，文字边缘都干净。
 - The message camera opens the full preview. The quick-bar camera opens the excerpt picker when no paragraphs are checked. **Back** in the picker restores the previous preview and settings, or opens the full preview if the picker was opened directly.
 - Checkboxes always stay on the left gutter (scaling down smoothly on tight mobile gutters). **Select in chat** and **Hide bottom quick bar** persist independently in `localStorage` and leave the current preview image intact. Select-all refreshes the available paragraph marks synchronously and preserves checkbox visibility.
 - Every result is a numbered `File` with a `lastModified` value 1 second later than the previous image. The mobile picker reuses the preview URLs and uses the original result order for the download queue. The queue triggers each download 500 ms apart and shows progress. ZIP is available on desktop when there are multiple images.
+- Templates recolor a single chroma capture only when `isPlainProse()` finds nothing but text. Anything with backgrounds, media, controls or color emoji uses `applyTemplateTheme()`, which leaves text on solid panels (`markPanels()`) alone.
+- Masking swaps names for fixed-width slots during capture, including in same-origin iframes and media drawn ahead of a reflow. SVG text gets plain symbols, and file names use `User`. Names split across inline tags, text inside images and pseudo-element text are not masked.
 - Run `node --test` with Node.js 22.7+ and Chromium. Set `CHROME_BIN` for a nonstandard install. The tests cover slicing, preview controls, touch input, dock state, the mobile sheet and the order of download triggers. Device-specific download permissions and behavior require verification on those devices.

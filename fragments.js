@@ -435,9 +435,9 @@ export async function renderFragments(block, choice, k, capture, snapMedia, widt
         if (!picks.length) continue;
         if (media) {
             if (!block.contains(media)) throw new Error(choice.stale);
-            const image = await (await snapMedia(media,k)).toCanvas();
+            const { canvas:image, width:mediaWidth } = await snapMedia(media,k);
             image.style.cssText = "display:block;max-width:100%;height:auto;margin:0 auto";
-            image.style.width = media.getBoundingClientRect().width+"px";
+            image.style.width = mediaWidth+"px";
             parent(media.parentElement).append(image);
             continue;
         }

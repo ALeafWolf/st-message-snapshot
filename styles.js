@@ -200,6 +200,13 @@ export function visibleAliases(aliases, charKey) {
     return normalizeAliases(aliases).filter((item) => item.scope === "global" || (charKey && item.charKey === charKey));
 }
 
+/** SillyTavern renames the avatar file with the character; move that character's aliases to the new key. */
+export function renameAliasKey(aliases, oldKey, newKey) {
+    return normalizeAliases(aliases).map((item) => item.charKey === oldKey && item.scope === "char"
+        ? { ...item, charKey: newKey }
+        : item);
+}
+
 export function activeMaskTerms(userName, aliases, charKey) {
     const raw = [];
     const u = String(userName || "").trim();
@@ -302,12 +309,29 @@ export function detectSurfaceTone(block, background, templateId) {
     return resolveMaskPalette(block, background, templateId).mode;
 }
 
-const MASK_SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "TEXTAREA", "INPUT", "SELECT", "OPTION"]);
+const MASK_SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA", "INPUT", "SELECT", "OPTION"]);
+const SVG_NS = "http://www.w3.org/2000/svg";
+const SVG_MASK_TEXT = "✦ ✦ ✦";
+
+/** Same-origin iframes in root (or root itself): snapdom captures their documents, so masking must reach them. */
+function innerFrames(root) {
+    const frames = [...root.querySelectorAll("iframe")];
+    if (root.matches?.("iframe")) frames.unshift(root);
+    return frames.flatMap((frame) => {
+        try {
+            const body = frame.contentDocument?.body;
+            return body ? [{ frame, body }] : [];
+        } catch {
+            return []; // Cross-origin: snapdom cannot read it either.
+        }
+    });
+}
 
 /**
  * Temporarily replace matched text spans with invisible fixed-width placeholder boxes
  * (`[data-mss-slot="1"]`) so snapdom leaves transparent windows of uniform width,
  * allowing instant ~10ms Canvas-layer mask rendering without re-running snapdom.
+ * Same-origin iframes are covered too. SVG text cannot hold HTML, so names there become plain symbols.
  * Returns a restore() function that restores the exact original Text nodes cleanly.
  */
 export function mountMaskSlots(root, regex) {
@@ -329,10 +353,16 @@ export function mountMaskSlots(root, regex) {
         if (regex.test(node.nodeValue)) targets.push(node);
     }
     const undos = [];
+    const svgUndos = [];
     for (const node of targets) {
         const parent = node.parentNode;
         if (!parent) continue;
         const text = node.nodeValue;
+        if (parent.namespaceURI === SVG_NS) {
+            node.nodeValue = text.replace(regex, SVG_MASK_TEXT);
+            svgUndos.push([node, text]);
+            continue;
+        }
         const inserted = [];
         const frag = doc.createDocumentFragment();
         regex.lastIndex = 0;
@@ -360,7 +390,10 @@ export function mountMaskSlots(root, regex) {
         parent.replaceChild(frag, node);
         undos.push({ parent, node, inserted });
     }
+    const frames = innerFrames(root).map(({ body }) => mountMaskSlots(body, regex));
     return () => {
+        for (const restore of frames) restore();
+        for (const [node, text] of svgUndos) node.nodeValue = text;
         for (let i = undos.length - 1; i >= 0; i--) {
             const { parent, node, inserted } = undos[i];
             if (!inserted.length || inserted[0].parentNode !== parent) continue;
@@ -372,17 +405,78 @@ export function mountMaskSlots(root, regex) {
     };
 }
 
-/** Measure every mounted mask slot relative to block's top-left corner in CSS pixels. */
-export function collectMaskRects(block) {
-    const origin = block.getBoundingClientRect();
-    const rects = [];
-    for (const slot of block.querySelectorAll('[data-mss-slot="1"]')) {
-        const r = slot.getBoundingClientRect();
-        if (r.width > 0.5 && r.height > 0.5) {
-            rects.push({ x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height });
+/** Visible part of el in its own viewport, clipped by scrolling ancestors below root. Null when nothing shows. */
+function visibleRect(el, root, styled = el) {
+    const doc = el.ownerDocument;
+    const view = doc.defaultView;
+    if (!view || (el.checkVisibility && !el.checkVisibility({ checkOpacity: true }))) return null;
+    if (view.getComputedStyle(styled).visibility !== "visible") return null;
+    let { left, top, right, bottom } = el.getBoundingClientRect();
+    if (el !== root) {
+        // The body and html overflow of a frame belongs to its viewport; the frame's own rect clips that.
+        for (let p = el.parentElement; p && p !== root && p !== doc.body && p !== doc.documentElement; p = p.parentElement) {
+            const cs = view.getComputedStyle(p);
+            if (cs.display === "inline" || cs.display === "contents") continue;
+            const clipX = cs.overflowX !== "visible";
+            const clipY = cs.overflowY !== "visible";
+            if (!clipX && !clipY) continue;
+            const box = p.getBoundingClientRect();
+            const kx = p.offsetWidth ? box.width / p.offsetWidth : 1;
+            const ky = p.offsetHeight ? box.height / p.offsetHeight : 1;
+            if (clipX) {
+                left = Math.max(left, box.left + p.clientLeft * kx);
+                right = Math.min(right, box.left + (p.clientLeft + p.clientWidth) * kx);
+            }
+            if (clipY) {
+                top = Math.max(top, box.top + p.clientTop * ky);
+                bottom = Math.min(bottom, box.top + (p.clientTop + p.clientHeight) * ky);
+            }
         }
     }
-    return rects;
+    return right - left > 0.5 && bottom - top > 0.5 ? { left, top, right, bottom } : null;
+}
+
+/** Mask boxes under root, in the viewport coordinates of root's document. */
+function slotRects(root) {
+    const out = [];
+    for (const slot of root.querySelectorAll('[data-mss-slot="1"]')) {
+        const r = visibleRect(slot, root, slot.parentElement);
+        if (r) out.push(r);
+    }
+    // Media drawn ahead of a reflowed page carries its boxes as fractions of the canvas.
+    for (const canvas of root.querySelectorAll("canvas")) {
+        if (!canvas.mssMasks?.length) continue;
+        const box = canvas.getBoundingClientRect();
+        for (const m of canvas.mssMasks) {
+            const left = box.left + m.x * box.width;
+            const top = box.top + m.y * box.height;
+            out.push({ left, top, right: left + m.w * box.width, bottom: top + m.h * box.height });
+        }
+    }
+    for (const { frame, body } of innerFrames(root)) {
+        const clip = visibleRect(frame, root);
+        if (!clip) continue;
+        const box = frame.getBoundingClientRect();
+        const k = frame.offsetWidth ? box.width / frame.offsetWidth : 1;
+        const dx = box.left + frame.clientLeft * k;
+        const dy = box.top + frame.clientTop * k;
+        for (const r of slotRects(body)) {
+            const left = Math.max(clip.left, dx + r.left * k);
+            const top = Math.max(clip.top, dy + r.top * k);
+            const right = Math.min(clip.right, dx + r.right * k);
+            const bottom = Math.min(clip.bottom, dy + r.bottom * k);
+            if (right - left > 0.5 && bottom - top > 0.5) out.push({ left, top, right, bottom });
+        }
+    }
+    return out;
+}
+
+/** Measure the visible part of every mask slot relative to block's top-left corner in CSS pixels. */
+export function collectMaskRects(block) {
+    const origin = block.getBoundingClientRect();
+    return slotRects(block).map((r) => ({
+        x: r.left - origin.left, y: r.top - origin.top, w: r.right - r.left, h: r.bottom - r.top,
+    }));
 }
 
 function roundRectPath(g, x, y, w, h, r) {
@@ -646,7 +740,7 @@ function tagPlainDialogue(root) {
     const doc = root.ownerDocument || document;
     const isQuoteAncestor = (el) => {
         for (let cur = el; cur && cur !== root; cur = cur.parentElement) {
-            if (MASK_SKIP_TAGS.has(cur.tagName) || cur.tagName === "Q" || cur.dataset?.mssQuote === "1" || cur.dataset?.mssSlot === "1") {
+            if (cur.namespaceURI === SVG_NS || MASK_SKIP_TAGS.has(cur.tagName) || cur.tagName === "Q" || cur.dataset?.mssQuote === "1" || cur.dataset?.mssSlot === "1") {
                 return true;
             }
         }
@@ -708,6 +802,73 @@ function tagPlainDialogue(root) {
             if (changed) container.replaceChild(frag, child);
         }
     }
+}
+
+function colorAlpha(color) {
+    if (!color || color === "transparent") return 0;
+    const m = /^rgba\(.*,\s*([\d.]+)\)$/.exec(color) || /\/\s*([\d.]+)(%?)\s*\)$/.exec(color);
+    return m ? Number(m[1]) / (m[2] ? 100 : 1) : 1;
+}
+
+/** Strongest opacity among the background layers of a computed style, 0 to 1. */
+function backgroundAlpha(cs) {
+    const image = cs.backgroundImage || "none";
+    if (image.includes("url(")) return 1;
+    const stops = image.match(/(?:rgba?|hsla?|color|oklch|oklab|lab|lch)\([^()]*\)/g) || [];
+    return Math.max(colorAlpha(cs.backgroundColor), ...stops.map(colorAlpha));
+}
+
+const PROSE_ROOT = ".mes_text, [data-mss-text]";
+const PAINTED = "img, svg, canvas, video, picture, iframe, object, embed, input, textarea, select, button, progress, meter";
+const EMOJI = /\p{Emoji_Presentation}|\p{Regional_Indicator}|\uFE0F/u;
+const PANEL_ALPHA = 0.5;
+
+/**
+ * The chroma path recolors every pixel as text, so it only suits messages made of nothing but text.
+ * Backgrounds, shadows, media, controls and color emoji need the applyTemplateTheme() path.
+ * chrome: selectors that are never exported.
+ */
+export function isPlainProse(block, chrome = []) {
+    const skipped = chrome.join(",");
+    const hasEmoji = (el) => [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && EMOJI.test(n.nodeValue));
+    if (hasEmoji(block)) return false;
+    for (const el of block.querySelectorAll("*")) {
+        if (!el.getClientRects().length || (skipped && el.closest(skipped))) continue;
+        if (el.matches(PAINTED) || hasEmoji(el)) return false;
+        if (!el.matches(PROSE_ROOT)) {
+            const cs = getComputedStyle(el);
+            if (backgroundAlpha(cs) > 0 || cs.boxShadow !== "none") return false;
+        }
+        for (const pseudo of ["::before", "::after"]) {
+            const cs = getComputedStyle(el, pseudo);
+            if (cs.content === "none" || cs.content === "normal") continue;
+            if (backgroundAlpha(cs) > 0 || cs.boxShadow !== "none" || cs.content.includes("url(") || EMOJI.test(cs.content)) return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Mark elements that bring their own solid background, so a template leaves the text on them alone.
+ * The css resets the inherited template color at each panel's edge.
+ */
+export function markPanels(root) {
+    const marked = [];
+    let css = "";
+    for (const el of root.querySelectorAll("*")) {
+        if (el.namespaceURI === SVG_NS || el.matches(PROSE_ROOT)) continue;
+        const cs = getComputedStyle(el);
+        if (backgroundAlpha(cs) < PANEL_ALPHA) continue;
+        marked.push(el);
+        el.dataset.mssPanel = String(marked.length);
+        const textFill = cs.webkitTextFillColor;
+        css += `[data-mss-panel="${marked.length}"] {
+            color: ${cs.color} !important;
+            -webkit-text-fill-color: ${!textFill || textFill === cs.color ? "currentcolor" : textFill} !important;
+            text-shadow: ${cs.textShadow} !important;
+        }`;
+    }
+    return { css, restore() { for (const el of marked) delete el.dataset.mssPanel; } };
 }
 
 /**
@@ -804,23 +965,25 @@ export function recolorChromaLayer(raw, template) {
 
 /**
  * Remap prose and dialogue colors cleanly inside a snapdom clone when rendering on a
- * built-in paper template (fallback path when message contains embedded images/SVGs).
+ * built-in paper template (used when isPlainProse() is false). Panels marked by markPanels()
+ * keep their own colors; pass its css as panelCss.
  */
-export function applyTemplateTheme(root, template) {
+export function applyTemplateTheme(root, template, panelCss = "") {
     if (!root || !template) return;
     tagPlainDialogue(root);
     const doc = root.ownerDocument || document;
     const style = doc.createElement("style");
     style.textContent = `
-        :where(*, *::before, *::after) {
+        :where(*:not([data-mss-panel], [data-mss-panel] *)) {
             color: ${template.textColor} !important;
             -webkit-text-fill-color: ${template.textColor} !important;
             text-shadow: ${template.textShadow} !important;
         }
-        q, q *, [data-mss-quote="1"], [data-mss-quote="1"] *, blockquote, blockquote * {
+        :is(q, q *, [data-mss-quote="1"], [data-mss-quote="1"] *, blockquote, blockquote *):not([data-mss-panel], [data-mss-panel] *) {
             color: ${template.quoteColor} !important;
             -webkit-text-fill-color: ${template.quoteColor} !important;
         }
+        ${panelCss}
     `;
     root.prepend(style);
     root.style.setProperty("background", "transparent", "important");

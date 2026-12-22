@@ -11,6 +11,7 @@ import {
     templateImageUrl,
     normalizeAliases,
     visibleAliases,
+    renameAliasKey,
     activeMaskTerms,
     buildMaskRegex,
     mountMaskSlots,
@@ -21,6 +22,8 @@ import {
     applyChromaTemplateMask,
     recolorChromaLayer,
     applyTemplateTheme,
+    isPlainProse,
+    markPanels,
 } from "./styles.js";
 
 const MODULE = "messageSnapshot";
@@ -343,8 +346,34 @@ const unboundPrefixFix = {
 
 const PLUGINS = [quoteFix, unboundPrefixFix];
 
-/** 选段重排时单独截一个媒体元素（图片、SVG、表格、iframe），补丁和整楼截取一样。 */
-const snapMedia = (el, k) => snapdom(el, { scale: k, dpr: 1, embedFonts: true, plugins: PLUGINS });
+/** 换上打码占位。iframe 会按内容重设自己的高度，等它排完再量。 */
+async function maskText(el, regex) {
+    if (!regex) return () => {};
+    const restore = mountMaskSlots(el, regex);
+    if (el.matches("iframe") || el.querySelector("iframe")) await new Promise((ok) => setTimeout(ok, 60));
+    return restore;
+}
+
+/**
+ * 选段重排时单独截一个媒体元素（图片、SVG、表格、iframe），补丁和整楼截取一样。
+ * 打码块的位置按画布的比例记在 canvas.mssMasks 上，重排后由 collectMaskRects 换算。
+ */
+async function snapMedia(el, k, maskRegex = null) {
+    const restore = await maskText(el, maskRegex);
+    try {
+        const { width } = el.getBoundingClientRect();
+        const rects = maskRegex ? collectMaskRects(el) : [];
+        const shot = await snapdom(el, { scale: k, dpr: 1, embedFonts: true, plugins: PLUGINS });
+        const view = viewOf(shot, el);
+        const canvas = await shot.toCanvas();
+        canvas.mssMasks = rects.map(({ x, y, w, h }) => ({
+            x: (x - view.x) / view.width, y: (y - view.y) / view.height, w: w / view.width, h: h / view.height,
+        }));
+        return { canvas, width };
+    } finally {
+        restore();
+    }
+}
 
 const ctx = () => SillyTavern.getContext();
 
@@ -673,11 +702,20 @@ function viewBox(dataUrl) {
     }
 }
 
+/** 截到的区域（CSS 像素）；读不出 viewBox 时按元素自己的尺寸算。 */
+function viewOf(shot, el) {
+    const box = viewBox(shot.url);
+    return box.length === 4 && box.every(Number.isFinite)
+        ? { x: box[0], y: box[1], width: box[2], height: box[3] }
+        : { x: 0, y: 0, width: el.offsetWidth || el.clientWidth, height: el.offsetHeight || el.clientHeight };
+}
+
 /** 克隆一次：之后每一张都从这份克隆里按区域取，不重新克隆。 */
 async function capture(block, k, variant = {}) {
     await document.fonts?.ready;
     const restore = hideChrome(block);
-    const restoreMasks = variant.maskRegex ? mountMaskSlots(block, variant.maskRegex) : () => {};
+    const restoreMasks = await maskText(block, variant.maskRegex);
+    let panels = null;
     try {
         // 两份行位置：整行框（首选，切口碰不到字）和上下各让 15% 的（后备，紧行距的中文长段也找得到缝）。
         const headerStyle = readHeaderStyle(block);
@@ -692,18 +730,16 @@ async function capture(block, k, variant = {}) {
             });
         } else if (variant.template) {
             const tpl = variant.template;
+            panels = markPanels(block);
             plugins.push({
                 name: "st-template-theme",
-                afterClone(context) { applyTemplateTheme(context.clone, tpl); },
+                afterClone(context) { applyTemplateTheme(context.clone, tpl, panels.css); },
             });
         }
         const shot = await snapdom(block, {
             scale: k, dpr: 1, embedFonts: true, exclude: CHROME, excludeMode: "remove", plugins,
         });
-        const box = viewBox(shot.url);
-        const view = box.length === 4 && box.every(Number.isFinite)
-            ? { x: box[0], y: box[1], width: box[2], height: box[3] }
-            : { x: 0, y: 0, width: block.offsetWidth, height: block.offsetHeight };
+        const view = viewOf(shot, block);
         // snapdom may extend the viewBox above the element to include overflow.
         for (const span of [...obstacles, ...loose]) {
             span.top -= view.y;
@@ -715,6 +751,7 @@ async function capture(block, k, variant = {}) {
         }
         return { shot, view, obstacles, loose, maskRects, headerStyle, kept: new Map(), slicedFor: "" };
     } finally {
+        panels?.restore();
         restoreMasks();
         restore();
     }
@@ -836,9 +873,11 @@ async function encode(canvas, format, quality) {
 }
 
 /** 「角色名 #楼号.jpg」；分张时加补零的序号（-01、-02…），按文件名排序就是阅读顺序，散落在下载目录里也认得出是哪一楼。 */
-function fileName(mes, ext, part = 0, count = 1) {
+function fileName(mes, ext, part = 0, count = 1, maskRegex = null) {
     const id = mes.getAttribute("mesid");
-    const name = ctx().chat?.[id]?.name || ctx().name2 || "message";
+    const raw = ctx().chat?.[id]?.name || ctx().name2 || "message";
+    // 打码时文件名也不能带出名字。
+    const name = maskRegex ? raw.replace(maskRegex, "User") : raw;
     const suffix = count > 1 ? `-${String(part).padStart(Math.max(2, String(count).length), "0")}` : "";
     return `${name} #${id}${suffix}.${ext}`.replace(/[\\/:*?"<>|]/g, "_");
 }
@@ -1087,7 +1126,7 @@ async function openSnapshot(mes, previous = null, inline = null, pick = false) {
             tag.className = "mss-alias-tag";
             tag.textContent = item.scope === "global"
                 ? tr("maskScopeGlobal")
-                : tr("maskScopeCharTag", { name: item.charLabel || charInfo.label || tr("maskScopeChar") });
+                : tr("maskScopeCharTag", { name: charInfo.label || item.charLabel || tr("maskScopeChar") });
             const actions = document.createElement("div");
             actions.className = "mss-alias-item-actions";
             const editBtn = document.createElement("button");
@@ -1152,7 +1191,8 @@ async function openSnapshot(mes, previous = null, inline = null, pick = false) {
         queueRender(0);
     };
     aliasInput.addEventListener("keydown", (event) => {
-        if (event.key === "Enter") {
+        // 输入法用回车上屏时不提交；Safari 的这次按键只能靠 keyCode 229 认。
+        if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
             event.preventDefault();
             event.stopPropagation();
             commitAliasForm();
@@ -1485,17 +1525,21 @@ async function openSnapshot(mes, previous = null, inline = null, pick = false) {
         }
     }
 
+    const maskTermsFor = (s = settings()) =>
+        s.maskEnabled ? activeMaskTerms(currentUserName(), s.maskAliases, charInfo.key) : [];
+
+    /** 只有纯文字能走「色度」截取；重排时表格等媒体是先画好的画布，也不行。 */
+    const canUseChroma = () => !choice.rows.some((row) => row.media && (!choice.parts || row.picks.length))
+        && isPlainProse(block, CHROME);
+
     /** 按当前设置出全部分张。发现浏览器没画全就降单张上限重来，最多降到 MIN_SIDE。 */
     async function produce(s, notes) {
         const width = layout ? layout - PAD * 2 : block.offsetWidth;
         const reflow = width !== block.offsetWidth;
         const bg = effectiveBackground(s);
         const template = bg === "template" ? getTemplate(s.template) : null;
-        const hasMedia = choice.parts
-            ? choice.rows.some((row) => row.media && row.picks.length)
-            : Boolean(block.querySelector("img, svg, canvas, video, picture, iframe"));
-        const chromaTemplate = Boolean(template && !hasMedia);
-        const maskTerms = s.maskEnabled ? activeMaskTerms(currentUserName(), s.maskAliases, charInfo.key) : [];
+        const chromaTemplate = Boolean(template && canUseChroma());
+        const maskTerms = maskTermsFor(s);
         const maskRegex = maskTerms.length ? buildMaskRegex(maskTerms) : null;
         const maskPalette = maskRegex ? resolveMaskPalette(block, bg, s.template) : null;
         const variant = {
@@ -1518,6 +1562,7 @@ async function openSnapshot(mes, previous = null, inline = null, pick = false) {
             ? Math.floor((width + PAD * 2) * PAGE_RATIO) - topPad - PAD
             : Infinity;
         const captureTarget = (el, scale) => capture(el, scale, variant);
+        const captureMedia = (el, scale) => snapMedia(el, scale, maskRegex);
         let maxScale = Infinity;
         for (;;) {
             if (!overlay.isConnected || pending || renderTimer) return null;
@@ -1529,7 +1574,7 @@ async function openSnapshot(mes, previous = null, inline = null, pick = false) {
                     captures.delete(oldest);
                 }
                 const cap = choice.parts || reflow
-                    ? await renderFragments(block, choice, k, captureTarget, snapMedia, width)
+                    ? await renderFragments(block, choice, k, captureTarget, captureMedia, width)
                     : await captureTarget(block, k);
                 captures.set(cacheKey, cap);
             }
@@ -1587,7 +1632,7 @@ async function openSnapshot(mes, previous = null, inline = null, pick = false) {
                 const encoded = await encode(composed.canvas, s.format, s.quality);
                 if (encoded.note) notes.encoder = encoded.note;
                 const ext = FORMATS[encoded.format].ext;
-                const file = new File([encoded.blob], fileName(mes, ext, i + 1, slices.length), {
+                const file = new File([encoded.blob], fileName(mes, ext, i + 1, slices.length, maskRegex), {
                     type: encoded.blob.type, lastModified: baseTime + i * 1000,
                 });
                 made.push({
@@ -1668,13 +1713,10 @@ async function openSnapshot(mes, previous = null, inline = null, pick = false) {
     function hasCachedTemplate(s = settings()) {
         const width = layout ? layout - PAD * 2 : block.offsetWidth;
         if (cachedWidth !== width) return false;
-        const hasMedia = choice.parts
-            ? choice.rows.some((row) => row.media && row.picks.length)
-            : Boolean(block.querySelector("img, svg, canvas, video, picture, iframe"));
-        const maskTerms = s.maskEnabled ? activeMaskTerms(currentUserName(), s.maskAliases, charInfo.key) : [];
+        const maskTerms = maskTermsFor(s);
         const k = density(width, Number(s.scale));
         const variantKey = JSON.stringify([
-            !hasMedia ? "chroma" : s.template,
+            canUseChroma() ? "chroma" : s.template,
             maskTerms,
         ]);
         return captures.has(`${k}|${variantKey}`);
@@ -1824,7 +1866,7 @@ async function openSnapshot(mes, previous = null, inline = null, pick = false) {
                 const zip = new window.JSZip();
                 for (const r of batch) zip.file(r.file.name, r.file);
                 const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
-                download(blob, fileName(mes, "zip"));
+                download(blob, fileName(mes, "zip", 0, 1, buildMaskRegex(maskTermsFor())));
             } catch (err) {
                 globalThis.toastr?.error(String(err?.message || err));
             } finally {
@@ -1850,7 +1892,18 @@ function addButtons() {
     }
 }
 
+/** 角色改名会换头像文件名，「仅当前角色」的称呼要跟着换键，否则改名后就不打码了。 */
+function followRenames() {
+    const { eventSource, eventTypes, event_types } = ctx();
+    const renamed = (eventTypes ?? event_types)?.CHARACTER_RENAMED;
+    if (!eventSource?.on || !renamed) return;
+    eventSource.on(renamed, (oldAvatar, newAvatar) => {
+        saveSettings({ maskAliases: renameAliasKey(settings().maskAliases, `char:${oldAvatar}`, `char:${newAvatar}`) });
+    });
+}
+
 addButtons();
+followRenames();
 const reading = mountReadingCamera({ openSnapshot, chrome: CHROME, locale });
 document.addEventListener("click", (e) => {
     const button = e.target.closest?.(".mes_snapshot");

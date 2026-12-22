@@ -131,6 +131,8 @@ export function mountReadingCamera({ openSnapshot, chrome, locale }) {
     // message HTML, the editor's source or the captured content.
     function positionMarks() {
         if (!body?.isConnected || !layer.isConnected || !layer.offsetWidth) return;
+        // Masking swaps text nodes while it captures. Wait for the originals, or ticks on them are lost.
+        if (body.querySelector('[data-mss-slot="1"]')) return schedule();
         const old = selected();
         const bounds = layer.getBoundingClientRect();
         const text = body.getBoundingClientRect();
@@ -216,6 +218,9 @@ export function mountReadingCamera({ openSnapshot, chrome, locale }) {
         tap = null;
         if (!start || start.selected || moved(event, start) || event.detail > 1 ||
             hasSelection() || !canToggle(event)) return;
+        // SillyTavern's "click to edit" listens for the same click and would open the editor over the checkboxes.
+        if (event.target.closest?.(".mes_text, .mes_reasoning") &&
+            globalThis.SillyTavern?.getContext().powerUserSettings?.click_to_edit) event.stopPropagation();
         setVisible(!visible);
     }, true);
     layer.addEventListener("click", event => {

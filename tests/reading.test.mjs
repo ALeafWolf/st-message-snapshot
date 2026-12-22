@@ -74,6 +74,9 @@ const fixture = `<!doctype html>
     window.context = {
         extensionSettings:JSON.parse(sessionStorage.getItem(settingKey) || "{}"),
         getCurrentLocale:() => params.get("locale") || "en",
+        powerUserSettings:{ click_to_edit:false },
+        eventTypes:{ CHARACTER_RENAMED:"character_renamed" },
+        eventSource:{ handlers:{}, on(type, fn) { this.handlers[type] = fn; }, emit(type, ...args) { this.handlers[type]?.(...args); } },
         saveSettingsDebounced() { sessionStorage.setItem(settingKey, JSON.stringify(this.extensionSettings)); },
     };
     window.SillyTavern = { getContext:() => window.context };
@@ -992,6 +995,171 @@ test("Gallery Editorial and reading camera in Chromium", { timeout:90_000 }, asy
         } finally {
             await send("Emulation.setDeviceMetricsOverride", { width:1280, height:860, deviceScaleFactor:1, mobile:false });
         }
+    });
+
+    const setMessage = (html, name = "Talia") => run(`{
+        context.name1 = ${JSON.stringify(name)};
+        context.characterId = 0;
+        context.characters = [{ name:"Shen", avatar:"shen.png" }];
+        context.chat = { 1:{ name:"Shen" } };
+        $('#latest .mes_text').innerHTML = ${JSON.stringify(html)};
+    }`);
+    const saveOptions = options => run(`Object.assign(context.extensionSettings, { messageSnapshot:${JSON.stringify(options)} })`);
+    // Fingerprint of the exported pixels, plus how many of them are close to each given color.
+    const readImage = (...colors) => run(`(async () => {
+        const img = $('.mss-preview img');
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+        const g = canvas.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const { data } = g.getImageData(0, 0, canvas.width, canvas.height);
+        let hash = 0;
+        const near = ${JSON.stringify(colors)}.map(() => 0);
+        for (let i = 0; i < data.length; i += 4) {
+            hash = (Math.imul(hash, 31) + (data[i] << 16 | data[i + 1] << 8 | data[i + 2])) | 0;
+            ${JSON.stringify(colors)}.forEach(([r, g, b], n) => {
+                if (Math.abs(data[i] - r) + Math.abs(data[i + 1] - g) + Math.abs(data[i + 2] - b) < 24) near[n]++;
+            });
+        }
+        return { size:canvas.width + 'x' + canvas.height, hash, near };
+    })()`);
+
+    await t.test("masked exports carry no trace of the name in prose, tables, SVG text or iframes", async () => {
+        const html = name => `<p>Hello ${name}, sit down.</p>
+            <table><tr><td>Guest</td><td>${name}</td></tr></table>
+            <svg width="300" height="30"><text x="0" y="20" fill="#fff">Seat for ${name}</text></svg>
+            <iframe style="width:300px;height:60px;border:0" srcdoc="<body style='margin:0;color:#fff'>Card of ${name}</body>"></iframe>`;
+        const shoot = async (name, maskEnabled, width) => {
+            await load("default");
+            await saveOptions({ format:"png", scale:1, maskEnabled, header:false });
+            await setMessage(html(name), name);
+            await until("$('#latest iframe').contentDocument?.body?.textContent.includes('Card of')");
+            await click(".mes_snapshot");
+            await until(imageReady);
+            if (width) await refresh(() => click('[data-width="' + width + '"]'));
+            const image = await readImage();
+            assert.equal(await run("$('#latest').textContent.includes(" + JSON.stringify("Seat for " + name) + ")"), true);
+            assert.equal(await run("$('#latest iframe').contentDocument.body.textContent"), "Card of " + name);
+            assert.equal(await run("document.querySelectorAll('[data-mss-slot], [data-mss-panel]').length"), 0);
+            return image;
+        };
+        for (const width of [null, "phone"]) {
+            assert.deepEqual(await shoot("Talia", true, width), await shoot("Morgan", true, width), "width: " + width);
+            assert.notEqual((await shoot("Talia", false, width)).hash, (await shoot("Morgan", false, width)).hash);
+        }
+    });
+
+    await t.test("mask boxes stay inside scroll containers and skip hidden text", async () => {
+        await load("default");
+        await setMessage(`<p id="plain">Talia</p>
+            <div id="box" style="height:40px;overflow:auto"><div style="height:200px">top</div>Talia</div>
+            <div style="visibility:hidden">Talia</div><div style="opacity:0">Talia</div>
+            <iframe style="width:200px;height:40px;border:0" srcdoc="<body style='margin:0'>Talia<div style='height:300px'></div>Talia</body>"></iframe>`);
+        await until("$('#latest iframe').contentDocument?.body?.textContent.includes('Talia')");
+        assert.deepEqual(await run(`import('/styles.js').then(({ mountMaskSlots, collectMaskRects, buildMaskRegex }) => {
+            const block = $('#latest .mes_block');
+            const restore = mountMaskSlots(block, buildMaskRegex(['Talia']));
+            const rects = collectMaskRects(block);
+            const at = selector => $(selector).getBoundingClientRect().top - block.getBoundingClientRect().top;
+            const result = [rects.length, Math.abs(rects[0].y - at('#plain')) < 8, Math.abs(rects[1].y - at('#latest iframe')) < 8];
+            restore();
+            return result;
+        })`), [2, true, true]);
+    });
+
+    await t.test("templates keep panels, code blocks and emoji readable", async () => {
+        const panel = '<p>Prose.</p><div style="background:#1a1a1a;color:#eeeeee;padding:20px;font-size:30px;font-weight:bold">PANEL <span>TEXT</span></div>';
+        for (const extra of ["", '<svg width="40" height="20"><rect width="40" height="20" fill="red"/></svg>']) {
+            await load("default");
+            await saveOptions({ format:"png", scale:1, background:"template", template:"parchment" });
+            await setMessage(panel + extra);
+            await click(".mes_snapshot");
+            await until(imageReady);
+            const { near } = await readImage([26, 26, 26], [238, 238, 238]);
+            assert.ok(near[0] > 5000, "panel background kept: " + near[0]);
+            assert.ok(near[1] > 300, "panel text kept: " + near[1]);
+        }
+        const plain = html => run(`import('/styles.js').then(({ isPlainProse }) => {
+            $('#latest .mes_text').innerHTML = ${JSON.stringify(html)};
+            return isPlainProse($('#latest .mes_block'), ['.extraMesButtons']);
+        })`);
+        assert.equal(await plain("<p>Just <em>prose</em> and <q>speech</q>, 2026 ©.</p>"), true);
+        assert.equal(await plain("<p>Smile 😀</p>"), false);
+        assert.equal(await plain('<p>Run <code style="background:rgba(0,0,0,.7)">x</code></p>'), false);
+        assert.equal(await plain('<div style="background:linear-gradient(red, blue)">x</div>'), false);
+    });
+
+    await t.test("file names are masked and renamed characters keep their aliases", async () => {
+        await load("default");
+        await saveOptions({ maskEnabled:true, maskAliases:[{ id:"a", text:"Tata", scope:"char", charKey:"char:shen.png", charLabel:"Shen" }] });
+        await setMessage("<p>Hello Talia.</p>");
+        await run("context.chat = { 1:{ name:'Talia' } }");
+        await click(".mes_snapshot");
+        await until(imageReady);
+        await click(".mss-save");
+        await until("downloads.length === 1");
+        assert.equal(await run("downloads[0].name"), "User #1.jpg");
+        await click(".mss-panel .mss-close");
+        await run(`{
+            context.eventSource.emit("character_renamed", "shen.png", "shen-new.png");
+            context.characters = [{ name:"Shen New", avatar:"shen-new.png" }];
+        }`);
+        await click(".mes_snapshot");
+        await until(imageReady);
+        assert.deepEqual(await run("Array.from(document.querySelectorAll('.mss-alias-text, .mss-alias-tag'), el => el.textContent)"),
+            ["Tata", await run("$('.mss-alias-tag').textContent")]);
+        assert.match(await run("$('.mss-alias-tag').textContent"), /Shen New/);
+    });
+
+    await t.test("Enter that confirms an input-method candidate does not save the alias", async () => {
+        await load("default");
+        await saveOptions({ maskEnabled:true });
+        await setMessage("<p>Hello.</p>");
+        await click(".mes_snapshot");
+        await until(imageReady);
+        const enter = init => run(`{
+            const input = $('.mss-alias-input');
+            input.value = 'tata';
+            input.dispatchEvent(new KeyboardEvent('keydown', { key:'Enter', bubbles:true, cancelable:true, ...${JSON.stringify(init)} }));
+            document.querySelectorAll('.mss-alias-item').length;
+        }`);
+        assert.equal(await enter({ isComposing:true }), 0);
+        assert.equal(await enter({ keyCode:229 }), 0);
+        assert.equal(await enter({}), 1);
+    });
+
+    await t.test("click to edit does not open the editor while toggling checkboxes", async () => {
+        await load();
+        await run(`{
+            window.edits = 0;
+            document.addEventListener('click', event => {
+                if (context.powerUserSettings.click_to_edit && event.target.closest('.mes_text')) edits++;
+            });
+            context.powerUserSettings.click_to_edit = true;
+        }`);
+        await show();
+        assert.equal(await run("edits"), 0);
+        await run("tap('#old p')");
+        assert.equal(await run("edits"), 1);
+    });
+
+    await t.test("ticks survive a masked full-message capture", async () => {
+        await load();
+        await setMessage('<p id="first">Talia opens the door.</p><p id="second">Then silence.</p>');
+        await saveOptions({ maskEnabled:true });
+        await until("document.querySelectorAll('" + check + "').length === 2");
+        await show();
+        await click(check);
+        assert.equal(await run(count), "1");
+        // Hold the slots longer than the 110 ms layout timer, as a slow capture would.
+        await run(`import('/styles.js').then(async ({ mountMaskSlots, buildMaskRegex }) => {
+            const restore = mountMaskSlots($('#latest .mes_block'), buildMaskRegex(['Talia']));
+            await new Promise(done => setTimeout(done, 400));
+            restore();
+            await new Promise(done => setTimeout(done, 300));
+        })`);
+        assert.equal(await run(count), "1");
     });
 
     await t.test("iPhone saves single, full-batch and picked images via native navigator.share({ files }) in order", async () => {
