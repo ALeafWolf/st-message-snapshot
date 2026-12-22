@@ -18,7 +18,7 @@
 ## 预览、便捷条和保存
 
 - 楼层相机直接出整楼预览。P1 从预览的「选段」进入，或由没有勾选段落时的便捷条相机进入。P1「返回」恢复进入时的选区、自动分图状态和排版宽度。直接进入 P1 时，「返回」打开整楼预览。
-- 桌面端使用双栏。宽度不超过 768px 时改为全画幅预览，复用控制栏作为「功能和参数」底部抽屉。弹窗遮罩显式声明全视口尺寸（`100vw/100vh` 与 `100dvw/100dvh`）以兼容把 `body` 放在 `transform` 零高度 `html` 下的移动壳 App，并从顶部保底安全区（`max(60px, env(safe-area-inset-top) + 16px)`）下方以圆角卡片展开，避开水滴屏、挖孔屏与灵动岛。有效底色为透明时才在预览展台显示淡棋盘格。分图编号在图片上方独立排版。
+- 桌面端使用双栏。宽度不超过 768px 时改为全画幅预览，复用控制栏作为「功能和参数」底部抽屉。弹窗遮罩显式声明全视口尺寸（`100vw/100vh` 与 `100dvw/100dvh`）以兼容把 `body` 放在 `transform` 零高度 `html` 下的移动壳 App，并从顶部保底安全区（`max(60px, env(safe-area-inset-top) + 16px)`）下方以圆角卡片展开，避开水滴屏、挖孔屏与灵动岛。分图编号在图片上方独立排版。
 - `messageSnapshot.reading` 和 `messageSnapshot.hideDock` 各自在当前浏览器的 `localStorage` 里保存，缺省均为关闭。切换两者不会重新生成预览。勾选框固定在正文左侧，窄边距下自动微缩防压字；全选会同步重算当前最新回复的勾选框位置，再勾选所有可选段落，保留勾选框的显隐状态。
 - 每批分图按原图索引命名，`File.lastModified` 按完整分图索引递增，每张相差 1 秒。手机「逐张存」的缩略图复用结果对象 URL。勾选集合只记录索引，保存时遍历原结果按序取出勾选项。逐张和全部保存共用同一下载队列，间隔 500 毫秒并显示进度。ZIP 只在桌面多图预览中提供。
 
@@ -31,11 +31,11 @@
 
 ## 合成
 
-snapdom 出透明底原图，按倍率缓存（换格式、质量、底色只重新合成和编码，换清晰度才重截），再画到加了 16px 边距的画布上：
+snapdom 出透明底原图，按倍率缓存（换格式、质量、主题或壁纸底色只重新合成和编码，换清晰度才重截），再画到加了 24px 边距的画布上（开书眉时顶部 68px）：
 
 - **主题**：`#000` → `--SmartThemeBlurTintColor` → 楼层各祖先（含 body）的非透明背景色，从外到内。
 - **壁纸**：屏幕上的叠法是 body 底色（画布传播，在壁纸下面）→ `#bg1` 上的壁纸 → 楼层祖先底色 → 楼层自己的半透明底色。酒馆的壁纸模糊是 `#bg1` 元素自身的 `filter: blur(3px)`，不是 backdrop-filter，所以能在画布上照原样复现：读壁纸元素的 `filter`，px 值乘倍率后给 `ctx.filter`；四周多铺两倍模糊半径，免得边缘把透明吸进来发暗。`#bg_custom`（聊天专属背景）优先，视频取当前帧，按 `background-size`（cover / contain）和 `background-position`（百分比；px 取居中）铺满整张图。
-- **透明**：不垫底。JPEG 下不可选（选项置灰，设置里仍记着，切回 PNG / WebP 恢复）。
+- **模版**：内置底纸图铺满画布，正文配色见下节。0.6.0 起取代「透明」，存过透明的设置回到主题。
 
 ## 模版配色与打码
 
@@ -128,7 +128,7 @@ JPEG 80 与 WebP 80 在 2× 下放大对比，文字边缘都干净。
 
 ## English development notes
 
-- Desktop uses a two-column preview. At 768px and below, the same settings move into the **Options** sheet, while `.mss-overlay` declares explicit `100dvw`/`100dvh` dimensions (for mobile WebViews with transformed zero-height `html`) and clears top cutouts/Dynamic Island with a `60px` minimum top safe area. The preview shows the checkerboard only for an effective transparent background. Split-page captions sit above the images. The excerpt picker shares the Gallery Editorial theme.
+- Desktop uses a two-column preview. At 768px and below, the same settings move into the **Options** sheet, while `.mss-overlay` declares explicit `100dvw`/`100dvh` dimensions (for mobile WebViews with transformed zero-height `html`) and clears top cutouts/Dynamic Island with a `60px` minimum top safe area. Split-page captions sit above the images. The excerpt picker shares the Gallery Editorial theme.
 - The message camera opens the full preview. The quick-bar camera opens the excerpt picker when no paragraphs are checked. **Back** in the picker restores the previous preview and settings, or opens the full preview if the picker was opened directly.
 - Checkboxes always stay on the left gutter (scaling down smoothly on tight mobile gutters). **Select in chat** and **Hide bottom quick bar** persist independently in `localStorage` and leave the current preview image intact. Select-all refreshes the available paragraph marks synchronously and preserves checkbox visibility.
 - Every result is a numbered `File` with a `lastModified` value 1 second later than the previous image. The mobile picker reuses the preview URLs and uses the original result order for the download queue. The queue triggers each download 500 ms apart and shows progress. ZIP is available on desktop when there are multiple images.
