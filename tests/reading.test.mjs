@@ -1162,6 +1162,32 @@ test("Gallery Editorial and reading camera in Chromium", { timeout:90_000 }, asy
         assert.equal(await run(count), "1");
     });
 
+    await t.test("a theme that restyles every input with !important leaves the dialog controls alone", async () => {
+        await load("default");
+        await click(".mes_snapshot");
+        await until(imageReady);
+        const styles = selectors => run(`${JSON.stringify(selectors)}.flatMap(selector => [null, '::before'].map(pseudo => {
+            const cs = getComputedStyle($(selector), pseudo);
+            return [selector, pseudo, cs.width, cs.height, cs.backgroundColor, cs.backgroundImage, cs.borderTopWidth, cs.borderTopLeftRadius, cs.boxShadow, cs.filter];
+        }))`);
+        const theme = `html body input[type][type][type], html body input[type][type][type]::before {
+            background:#4a9fe0 !important; border:3px solid red !important; border-radius:100% !important;
+            box-shadow:0 0 9px red !important; filter:invert(1) !important;
+        }`;
+        const inject = () => run("{ const s = document.createElement('style'); s.id = 'theme'; s.textContent = " + JSON.stringify(theme) + "; document.head.append(s); }");
+        const preview = ["#mss-width-slider", "#mss-quality-slider", ".mss-auto-split", ".mss-mask-toggle"];
+        const visible = rows => rows.filter(([selector, pseudo]) => !pseudo || !selector.includes("slider"));
+        const before = visible(await styles(preview));
+        await inject();
+        assert.deepEqual(visible(await styles(preview)), before);
+        await run("$('#theme').remove()");
+        await picker();
+        const boxes = [".mss-pick-row > input"];
+        const clean = (await styles(boxes))[0];
+        await inject();
+        assert.deepEqual((await styles(boxes))[0], clean);
+    });
+
     await t.test("iPhone saves single, full-batch and picked images via native navigator.share({ files }) in order", async () => {
         await send("Emulation.setDeviceMetricsOverride", { width:390, height:844, deviceScaleFactor:1, mobile:true });
         try {

@@ -26,7 +26,7 @@
     --mss-panel: #171e2f;
     --mss-accent: #d6e2f8;
     --mss-edge: rgba(255, 255, 255, .06);
-    --mss-serif: "Noto Serif SC", "Songti SC", SimSun, Georgia, serif;
+    --mss-serif: "Noto Serif SC", "Songti SC", Georgia, SimSun, serif;
     position: relative;
     box-sizing: border-box;
     width: min(100%, 1100px);
@@ -1097,4 +1097,64 @@
     }
     .mss-overlay .mss-picker { gap: 5px; padding: 8px 10px max(10px, env(safe-area-inset-bottom, 0px)); }
     .mss-picker .mss-pick-tip { display: none; }
+}
+
+/* Themes restyle every slider and checkbox with !important. An !important rule inside a layer beats
+   any !important rule outside one, whatever its selector, so the controls are pinned here. */
+@layer message-snapshot {
+    .mss-dialog .mss-controls input[type="range"] {
+        margin: 0 !important;
+        border: none !important;
+        border-radius: 0 !important;
+        background: linear-gradient(to right, var(--mss-accent) var(--mss-fill, 0%), rgba(226, 234, 248, .15) 0) center / 100% 2px no-repeat !important;
+        box-shadow: none !important;
+        filter: none !important;
+    }
+    .mss-dialog .mss-controls input[type="range"]::-webkit-slider-thumb {
+        border: none !important;
+        background: #eef3fc !important;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, .45) !important;
+    }
+    .mss-dialog .mss-controls input[type="range"]::-moz-range-thumb {
+        border: none !important;
+        background: #eef3fc !important;
+        box-shadow: none !important;
+    }
+    .mss-dialog .mss-switch-row input {
+        width: 32px !important;
+        height: 18px !important;
+        border: none !important;
+        border-radius: 99px !important;
+        background: rgba(220, 228, 245, .14) !important;
+        box-shadow: none !important;
+        filter: none !important;
+    }
+    .mss-dialog .mss-switch-row input:checked {
+        background: color-mix(in srgb, var(--mss-accent) 44%, transparent) !important;
+    }
+    .mss-dialog .mss-switch-row input::before {
+        border: none !important;
+        border-radius: 50% !important;
+        filter: none !important;
+        background: #f5f7fd !important;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, .35) !important;
+    }
+    .mss-dialog .mss-pick-row > input[type="checkbox"] {
+        width: 18px !important;
+        height: 18px !important;
+        border: none !important;
+        border-radius: 4px !important;
+        background: rgba(220, 228, 245, .18) !important;
+        box-shadow: none !important;
+        filter: none !important;
+        transition: none !important;
+    }
+    .mss-dialog .mss-pick-row > input[type="checkbox"]:is(:checked, :indeterminate) {
+        background: var(--mss-accent) !important;
+    }
+    .mss-dialog .mss-pick-row > input[type="checkbox"]::before {
+        border: none !important;
+        filter: none !important;
+        box-shadow: inset 1em 1em #131826 !important;
+    }
 }

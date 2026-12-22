@@ -13,6 +13,7 @@
 - `style.css` 用酒馆主题变量（`--SmartTheme*`）调和暮光画廊的暗房底色、发丝线和月白按钮。P1 选段与导出弹窗共用视觉变量。
 - `lib/snapdom.mjs`：[snapdom](https://github.com/zumerlab/snapdom) 3.3.4 的 ESM 构建，原样放进仓库，不走 CDN；许可证在 `lib/LICENSE-snapdom`。
 - `docs/snap-proto.js`：最早的控制台原型，留作对照。
+- 主题常用 `input[type="range"]{…!important}` 改所有滑块和勾选框。弹窗里的这些控件在 `style.css` 末尾的 `@layer message-snapshot` 里用 `!important` 固定：同为 `!important` 时，层内的规则胜过层外的，与选择器长短无关。加新控件时一并写进去。
 
 ## 预览、便捷条和保存
 
